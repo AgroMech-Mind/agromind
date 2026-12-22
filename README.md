@@ -1,0 +1,76 @@
+# AgroMind
+
+El historial de la maquinaria de un campo, sin formularios. Quien administra las máquinas dice qué pasó («El 6155 pierde aceite por el cárter, 4830 horas») y la app lo anota: la máquina, si es falla, service, gasoil u horas, qué tan grave es y cuánto costó. Con eso avisa qué atender primero y muestra el gasto por máquina.
+
+- **Página:** <https://agromech-mind.github.io/agromind/>
+- **App:** <https://agromech-mind.github.io/agromind/app/>. Se instala desde el navegador y anda sin señal.
+
+Por ahora es para quien tiene o administra las máquinas. El módulo de talleres está en pausa: la versión anterior quedó en el commit `2a6ee04` y sus tablas siguen en la base.
+
+## Cómo está hecho
+
+| Carpeta | Qué hay |
+|---|---|
+| `src/index.html`, `src/site/` | La página pública. Su demostración usa el mismo lector de frases que la app |
+| `src/app/` | La app (React). Funciona como app instalada, con y sin señal |
+| `src/lib/` | Las reglas, sin pantallas ni red: leer una frase, calcular horas, vencimientos y costos |
+| `src/data/` | Lo guardado en el teléfono y la sincronización con Supabase |
+| `supabase/migrations/` | La base de datos: tablas, permisos y funciones |
+| `supabase/functions/interpretar/` | Lee con Claude las frases dudosas y las fotos |
+| `tests/`, `e2e/` | Pruebas de las reglas, de la base y de la app en un navegador real |
+
+Tres ideas que conviene respetar:
+
+1. **Todo es un evento.** Cada cosa que pasa es una fila en `events` y nunca se borra, se anula. Las horas, los vencimientos y los gastos se calculan a partir de ahí, así corregir o deshacer deja siempre las cuentas bien.
+2. **Primero se guarda, después se sube.** La app escribe en el teléfono y sincroniza cuando puede. Los identificadores los pone el teléfono, por eso reenviar no duplica.
+3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
+
+## Trabajar en el código
+
+Hace falta Node 22 y, para la base local, Docker.
+
+```bash
+npm ci
+npm run dev
+```
+
+`npm run dev` usa el Supabase real. Para probar sin tocarlo, con todo local:
+
+```bash
+cp tests/ia.env supabase/functions/.env
+npx supabase start -x studio,imgproxy,logflare,vector,realtime,postgres-meta,supavisor
+npm run dev -- --mode e2e
+```
+
+| Prueba | Qué cubre |
+|---|---|
+| `npm test` | Las reglas: lector de frases, horas, vencimientos, sincronización |
+| `npm run test:base` | Permisos y cálculos en la base, y la función de IA. Necesita el Supabase local |
+| `npm run test:e2e` | La página y la app en Chrome, contra el Supabase local |
+
+GitHub corre las tres en cada cambio.
+
+## Publicar
+
+La web la sirve GitHub Pages desde la raíz de `main`. Este comando compila y deja los archivos en su lugar; después se suben con un commit:
+
+```bash
+npm run publicar
+```
+
+`index.html`, `app/`, `assets/` y los íconos de la raíz salen de ahí: no se editan a mano.
+
+La base y la función se actualizan aparte:
+
+```bash
+npx supabase db push
+npx supabase functions deploy interpretar
+```
+
+## Configuración en Supabase
+
+- **Clave de Claude:** secreto `ANTHROPIC_API_KEY` en Edge Functions. Sin ella la app funciona igual, solo que no lee fotos ni frases dudosas.
+- **Opcionales:** `IA_MODELO` (por defecto `claude-opus-5-6`), `IA_TOPE_CAMPO` (60 lecturas por día y por campo) e `IA_TOPE_TOTAL` (300 por día entre todos). El uso queda en `private.ai_usage`.
+- **Correos:** en Authentication → URL Configuration, la dirección de la app tiene que estar en *Site URL* y en *Redirect URLs* para que ande el cambio de contraseña.
+
+En el repositorio no hay secretos: la clave que figura en `src/data/config.ts` es la pública, y lo que protege los datos son los permisos de la base.

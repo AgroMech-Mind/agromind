@@ -107,7 +107,7 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
               {tab === 'atender' && todo > 0 && <span className="sr">, {plural(todo, 'cosa')}</span>}
             </a>))}
         </nav>
-        <div className="top"><span className="top-b"><Mark size={26} /><b>{profile.org.name}</b></span><Status status={status} view={data.outbox.filter((o) => o.kind !== 'interpret' && !o.failed).length} failed={data.outbox.filter((o) => o.failed).length} onRetry={() => void sync.run()} /></div>
+        <header className="top"><span className="top-b"><Mark size={26} /><b>{profile.org.name}</b></span><Status status={status} view={data.outbox.filter((o) => o.kind !== 'interpret' && !o.failed).length} failed={data.outbox.filter((o) => o.failed).length} onRetry={() => void sync.run()} /></header>
         <main className="page">
           {/* Registrar queda siempre montada: al ir y volver no se pierde lo que se estaba cargando. */}
           <Safe><LogScreen hidden={route.tab !== ''} /></Safe>

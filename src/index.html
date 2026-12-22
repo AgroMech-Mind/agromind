@@ -33,6 +33,13 @@
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
 </svg>
 
+<header>
+  <a class="marca" href="./"><img src="./icono.svg" width="34" height="34" alt="">AgroMind</a>
+  <nav aria-label="Principal"><a href="#como">Cómo se anota</a><a href="#sirve">Para qué sirve</a><a href="#preguntas">Preguntas</a></nav>
+  <a class="b claro" href="./app/" data-app>Entrar</a>
+</header>
+
+<main>
 <div class="hero">
   <svg class="lote" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs>
@@ -63,13 +70,8 @@
     </g>
   </svg>
 
-  <header>
-    <a class="marca" href="./"><img src="./icono.svg" width="34" height="34" alt="">AgroMind</a>
-    <nav aria-label="Principal"><a href="#como">Cómo se anota</a><a href="#sirve">Para qué sirve</a><a href="#preguntas">Preguntas</a></nav>
-    <a class="b claro" href="./app/" data-app>Entrar</a>
-  </header>
 
-  <main class="portada">
+  <div class="portada">
     <div class="dice">
       <h1>Decí qué pasó con la máquina. AgroMind lo anota.</h1>
       <p>Fallas, horas, gasoil y services de toda tu maquinaria, en una frase y sin llenar formularios. También cuando no hay señal.</p>
@@ -89,7 +91,7 @@
       <div class="frases" id="frases"></div>
       <p class="pie">Con máquinas de ejemplo: un John Deere 6155M, un Case Puma al que le dicen «el Rojo» y una cosechadora New Holland. No se guarda nada.</p>
     </section>
-  </main>
+  </div>
 </div>
 
 <section class="banda" id="como">
@@ -153,6 +155,8 @@
   <h2>Cargá tus máquinas y anotá lo primero que pase hoy</h2>
   <p><a class="b lima" href="./app/#/crear">Crear mi cuenta</a></p>
 </section>
+
+</main>
 
 <footer><a class="marca" href="./"><img src="./icono.svg" width="28" height="28" alt="">AgroMind</a><p>El historial de tu maquinaria, sin formularios.</p><p><a href="./app/" data-app>Entrar</a><a href="./app/#/crear">Crear cuenta</a></p></footer>
 <script type="module" src="./site/main.ts"></script>

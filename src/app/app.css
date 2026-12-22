@@ -102,7 +102,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--pr); outlin
 .ev { margin-top: 12px; } .ev + .ev { padding-top: 14px; border-top: 1px solid var(--bd); } .card > .ev:first-child { margin-top: 0; }
 .ev-h { display: flex; gap: 12px; align-items: center; } .ev-h b { overflow-wrap: anywhere; } .ev-m { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; } .ev-t { margin-top: 8px; font-size: 17px; overflow-wrap: anywhere; } .ev-t::first-letter { text-transform: uppercase; }
 .ev-a { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .ev-a .btn { min-height: 44px; padding: 6px 14px; font-size: 15px; }
-.ask { margin-top: 12px; } .ask h3 { margin-bottom: 8px; } .ev .note { margin-top: 12px; }
+.ask { margin-top: 12px; } .q { margin-bottom: 8px; font-weight: 700; } .ev .note { margin-top: 12px; }
 .tied { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 15px; } .tied .ico { width: 19px; height: 19px; margin-top: 2px; }
 .quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
 .q { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px 8px 8px; border: 1px solid var(--bd); border-radius: 12px; background: var(--sf); font-weight: 600; font-size: 15px; line-height: 1.2; text-align: left; } .q:active { background: var(--bg); } .q.due { border-color: var(--wn); }
