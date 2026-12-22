@@ -156,7 +156,7 @@ describe('sincronización', () => {
     const vistos = new Map<string, unknown>();
     let desde: string | null = null, vueltas = 0;
     for (;;) {
-      const { data, error } = await p.db.rpc('changes', { p_org: p.org, p_since: desde, p_limit: 10 });
+      const { data, error }: { data: any; error: unknown } = await p.db.rpc('changes', { p_org: p.org, p_since: desde, p_limit: 10 });
       expect(error).toBeNull();
       for (const t of ['machines', 'tasks', 'entries', 'events']) for (const f of data[t]) vistos.set(t + f.id, f);
       desde = data.next;

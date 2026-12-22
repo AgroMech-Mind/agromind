@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { matchIssue, matchTask } from '../../src/lib/link';
+import { evento, maquina, plan } from './hechos';
+
+const m = maquina();
+const tareas = [plan(m, { title: 'Service (aceite y filtros)' }), plan(m, { title: 'Engrase general' }), plan(m, { title: 'Filtro de aire' }), plan(m, { title: 'Cambio de correas' })];
+const t = (frase: string) => { const l = matchTask(frase, tareas); return l && `${l.target.title}${l.sure ? '' : '?'}`; };
+
+describe('mantenimiento programado que se cumple', () => {
+  it.each([
+    ['Le hice el service al 6155', 'Service (aceite y filtros)'],
+    ['Service de las 250 horas', 'Service (aceite y filtros)'],
+    ['Engrasé el Puma', 'Engrase general'],
+    ['Cambié el filtro de aire', 'Filtro de aire'],
+    ['Cambié las correas', 'Cambio de correas'],
+    ['Cambié aceite y filtros', 'Service (aceite y filtros)'],
+    ['Cambié el aceite', 'Service (aceite y filtros)?'],
+    ['Limpié el filtro de aire', 'Filtro de aire?'],
+    ['Lavé la cabina', null],
+    ['Cambié la batería', null],
+  ])('%s', (frase, esperado) => expect(t(frase)).toBe(esperado));
+
+  it('aceite y filtros puede ser el service: lo propone', () => {
+    const l = matchTask('Cambio de aceite y filtros', [plan(m, { title: 'Service 250 h' })]);
+    expect(l?.sure).toBe(false);
+  });
+
+  it('si dos planes encajan igual, pregunta', () => {
+    const dos = [plan(m, { title: 'Service 250 h' }), plan(m, { title: 'Service 500 h' })];
+    expect(matchTask('Le hice el service', dos)!.sure).toBe(false);
+  });
+});
+
+const fallas = ['Pierde aceite por el cárter', 'Se rompió la manguera del hidráulico', 'Ruido en la caja'].map((title) => evento(m, '2026-12-01', { type: 'falla', title }));
+const f = (frase: string, abiertas = fallas) => { const l = matchIssue(frase, abiertas); return l && `${l.target.title}${l.sure ? '' : '?'}`; };
+
+describe('falla que se resuelve', () => {
+  it.each([
+    ['Cambié la manguera del 6155', 'Se rompió la manguera del hidráulico'],
+    ['Reparé la pérdida del cárter', 'Pierde aceite por el cárter'],
+    ['Arreglé la caja', 'Ruido en la caja'],
+    ['Cambié aceite y filtros', null], // un cambio de aceite no arregla una pérdida
+    ['Revisé la caja', 'Ruido en la caja?'],
+    ['Engrasé', null],
+    ['Ya lo arreglé', null], // hay tres abiertas: no se sabe cuál
+  ])('%s', (frase, esperado) => expect(f(frase)).toBe(esperado));
+
+  it('con una sola abierta, «ya lo arreglé» alcanza', () => {
+    expect(f('Ya lo arreglé', fallas.slice(0, 1))).toBe('Pierde aceite por el cárter');
+    expect(f('Ya anda de nuevo', fallas.slice(0, 1))).toBe('Pierde aceite por el cárter?');
+    expect(f('Arreglé el asiento', fallas.slice(0, 1))).toBeNull();
+  });
+});

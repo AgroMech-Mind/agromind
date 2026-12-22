@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { dailyUse, machineHours, machineState, openIssues, plausibleReading, taskStatus, totals, workedHours } from '../../src/lib/derive';
+import { evento, maquina, plan } from './hechos';
+
+const ahora = new Date('2026-12-22T15:00:00.000Z');
+
+describe('horas', () => {
+  const m = maquina();
+  it('sin lecturas, las de alta', () => expect(machineHours(m, [])).toBe(1000));
+  it('última lectura más lo trabajado después', () => {
+    const e = [evento(m, '2026-02-01', { reading: 1100 }), evento(m, '2026-02-02', { worked: 8 }), evento(m, '2026-01-20', { worked: 50 }), evento(m, '2026-02-03', { worked: 2.5 })];
+    expect(machineHours(m, e)).toBe(1110.5);
+    expect(machineHours(m, e, Date.parse('2026-02-02T13:00:00Z'))).toBe(1108);
+    expect(machineHours(m, e, Date.parse('2026-01-25T00:00:00Z'))).toBe(1050);
+  });
+  it('lo anulado, lo no aplicado y lo de otra máquina no cuentan', () => {
+    const e = [evento(m, '2026-02-01', { reading: 1100 }), evento(m, '2026-02-02', { reading: 5000, reading_ok: false }),
+      evento(m, '2026-02-03', { reading: 1200, voided_at: '2026-02-03T13:00:00Z' }), evento(maquina(), '2026-02-04', { reading: 1300 })];
+    expect(machineHours(m, e)).toBe(1100);
+  });
+  it('una lectura anterior al alta queda en el historial, pero no cambia las horas', () => {
+    expect(machineHours(m, [evento(m, '2025-06-01', { reading: 700 })])).toBe(1000);
+  });
+  it('lecturas creíbles', () => {
+    expect([plausibleReading(1010, 1000), plausibleReading(990, 1000), plausibleReading(2500, 1000), plausibleReading(4800, 0)]).toEqual([true, false, false, true]);
+  });
+  it('ritmo de uso', () => {
+    expect(dailyUse(m, [], +ahora)).toBeNull();
+    const corto = maquina({ created_at: '2026-12-20T12:00:00Z' });
+    expect(dailyUse(corto, [evento(corto, '2026-12-21', { worked: 8 })], +ahora)).toBeNull();
+    const e = [evento(m, '2026-09-01', { reading: 1500 }), evento(m, '2026-12-20', { reading: 1950 })];
+    expect(dailyUse(m, e, +ahora)).toBeCloseTo(5, 5);
+  });
+});
+
+describe('mantenimiento programado', () => {
+  const m = maquina({ base_hours: 1000 });
+  const e = [evento(m, '2026-10-01', { reading: 1200 }), evento(m, '2026-12-20', { reading: 1430 })];
+  const de = (t: ReturnType<typeof plan>, ev = e) => { const s = taskStatus(t, m, ev, ahora); return [s.state, s.dueHours, s.dueDate, s.hoursLeft, s.daysLeft]; };
+
+  it('primer vencimiento por horas', () => {
+    expect(de(plan(m, { due_hours: 1450, every_hours: 250 }))).toEqual(['pronto', 1450, null, 20, null]);
+    expect(de(plan(m, { due_hours: 1430 }))).toEqual(['vencido', 1430, null, 0, null]);
+    expect(de(plan(m, { due_hours: 1700 }))).toEqual(['al-dia', 1700, null, 270, null]);
+  });
+  it('por fecha', () => {
+    expect(de(plan(m, { due_date: '2026-12-22' }))).toEqual(['pronto', null, '2026-12-22', null, 0]);
+    expect(de(plan(m, { due_date: '2026-12-21' }))).toEqual(['vencido', null, '2026-12-21', null, -1]);
+    expect(de(plan(m, { due_date: '2027-03-01' }))[0]).toBe('al-dia');
+  });
+  it('al hacerlo, el siguiente se cuenta desde las horas de ese día', () => {
+    const t = plan(m, { due_hours: 1200, every_hours: 250 });
+    const hecho = evento(m, '2026-10-05', { type: 'mant', task_id: t.id });
+    expect(de(t, [...e, hecho])).toEqual(['pronto', 1450, null, 20, null]);
+    expect(de(t, [...e, { ...hecho, voided_at: '2026-10-06T00:00:00Z' }])[0]).toBe('vencido');
+  });
+  it('una sola vez: hecho y listo', () => {
+    const t = plan(m, { due_hours: 1200 });
+    expect(de(t, [...e, evento(m, '2026-10-05', { type: 'mant', task_id: t.id })])[0]).toBe('hecho');
+    expect(de(plan(m, { due_date: '2026-01-01', done_at: '2026-01-05T00:00:00Z' }))[0]).toBe('hecho');
+  });
+  it('intervalos cortos no avisan siempre', () => {
+    expect(de(plan(m, { due_hours: 1465, every_hours: 50 }))[0]).toBe('al-dia');
+    expect(de(plan(m, { due_hours: 1438, every_hours: 50 }))[0]).toBe('pronto');
+  });
+});
+
+describe('qué sigue abierto', () => {
+  const m = maquina(), leve = evento(m, '2026-12-01', { type: 'falla', severity: 1 }), grave = evento(m, '2026-12-10', { type: 'falla', severity: 3 });
+  const pend = evento(m, '2026-12-05', { type: 'pend' });
+  it('ordena por gravedad y saca lo resuelto', () => {
+    expect(openIssues([leve, pend, grave]).map((x) => x.id)).toEqual([grave.id, leve.id, pend.id]);
+    const arreglo = evento(m, '2026-12-11', { type: 'mant', resolves_id: grave.id });
+    expect(openIssues([leve, pend, grave, arreglo]).map((x) => x.id)).toEqual([leve.id, pend.id]);
+    expect(openIssues([grave, { ...arreglo, voided_at: '2026-12-12T00:00:00Z' }])).toHaveLength(1);
+  });
+  it('estado de la máquina', () => {
+    expect(machineState(m.id, [leve, grave], [])).toBe('critica');
+    expect(machineState(m.id, [leve], [])).toBe('revisar');
+    expect(machineState(m.id, [pend], [])).toBe('operativa');
+    expect(machineState(m.id, [], [taskStatus(plan(m, { due_hours: 1 }), m, [], ahora)])).toBe('revisar');
+  });
+});
+
+describe('números', () => {
+  const m = maquina({ base_hours: 1000 });
+  const e = [evento(m, '2026-11-20', { reading: 1100 }), evento(m, '2026-12-02', { type: 'mant', cost: 100 }), evento(m, '2026-12-03', { type: 'mant', cost: 50000, currency: 'ARS' }),
+    evento(m, '2026-12-05', { type: 'comb', liters: 200, cost: 260000, currency: 'ARS' }), evento(m, '2026-12-06', { type: 'mant', liters: 20 }),
+    evento(m, '2026-12-10', { type: 'falla', severity: 1 }), evento(m, '2026-12-15', { reading: 1180 }), evento(m, '2026-12-16', { type: 'mant', cost: 999, voided_at: '2026-12-16T00:00:00Z' })];
+  const mes = { from: Date.parse('2026-12-01T00:00:00Z'), to: +ahora };
+  it('suma cada moneda por separado', () => {
+    expect(totals([m], e, mes)[0]).toMatchObject({ cost: { USD: 100, ARS: 310000 }, liters: 200, failures: 1, maintenance: 3, hours: 80 });
+  });
+  it('sin horas de alta, cuenta desde la primera lectura', () => {
+    const s = maquina({ base_hours: 0 });
+    expect(workedHours(s, [evento(s, '2026-12-03', { reading: 4800 }), evento(s, '2026-12-10', { reading: 4860 })], mes)).toBe(60);
+  });
+});

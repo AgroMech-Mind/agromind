@@ -1,0 +1,63 @@
+import type { Currency, LogEvent, Machine } from './types';
+import { dateKey } from './derive';
+
+const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+const N1 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
+const N2 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+
+export const number = (n: number, decimals: 0 | 1 | 2 = 1): string => (decimals === 0 ? N0 : decimals === 1 ? N1 : N2).format(n);
+export const hours = (n: number): string => `${N1.format(n)}\u00a0h`;
+export const liters = (n: number): string => `${N1.format(n)}\u00a0L`;
+export const money = (n: number, c: Currency): string => `${c === 'USD' ? 'US$' : '$'}\u00a0${(n % 1 ? N2 : N0).format(n)}`;
+export const plural = (n: number, one: string, many = `${one}s`): string => `${N0.format(n)} ${n === 1 ? one : many}`;
+
+/** Nombre corto: el apodo, o marca y modelo. */
+export function machineName(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 'category' | 'internal_code'>): string {
+  if (m.nickname) return m.nickname;
+  return [m.brand, m.model].filter(Boolean).join(' ') || [m.category, m.internal_code].filter(Boolean).join(' ');
+}
+/** Lo que completa al nombre: si hay apodo, marca y modelo; si no, la categoría. Más el interno. */
+export function machineDetail(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 'category' | 'internal_code'>): string {
+  const model = [m.brand, m.model].filter(Boolean).join(' ');
+  return [m.nickname && model ? model : model ? m.category : '', m.internal_code].filter(Boolean).join(' · ');
+}
+
+const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MONTH = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const parse = (d: string | Date): Date => {
+  if (d instanceof Date) return d;
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); // una fecha sola es local, no UTC
+  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(d);
+};
+
+export function day(value: string | Date, now = new Date()): string {
+  const d = parse(value), key = dateKey(d);
+  if (key === dateKey(now)) return 'Hoy';
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  if (key === dateKey(y)) return 'Ayer';
+  const near = Math.abs(+now - +d) < 6 * 864e5;
+  return `${near ? `${WEEKDAY[d.getDay()]} ` : ''}${d.getDate()} ${MONTH[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+}
+export const time = (value: string | Date): string => {
+  const d = parse(value);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+export const dayTime = (value: string | Date, now = new Date()): string => `${day(value, now)}, ${time(value)}`;
+
+export function ago(value: string | Date, now = new Date()): string {
+  const days = Math.round((+parse(dateKey(now)) - +parse(dateKey(parse(value)))) / 864e5);
+  if (days <= 0) return 'hoy';
+  if (days === 1) return 'ayer';
+  if (days < 60) return `hace ${days} días`;
+  return `hace ${plural(Math.round(days / 30), 'mes', 'meses')}`;
+}
+
+/** Cantidades de un evento, para mostrar juntas: «4.830 h · 200 L · US$ 420». */
+export function amountsOf(e: Pick<LogEvent, 'reading' | 'worked' | 'liters' | 'cost' | 'currency'>): string[] {
+  return [
+    e.reading != null && hours(Number(e.reading)),
+    e.worked != null && `+${hours(Number(e.worked))}`,
+    e.liters != null && liters(Number(e.liters)),
+    e.cost != null && Number(e.cost) > 0 && money(Number(e.cost), e.currency),
+  ].filter((x): x is string => Boolean(x));
+}

@@ -1,0 +1,73 @@
+/**
+ * Une lo que se acaba de anotar con lo que estaba abierto:
+ * «le hice el service» cumple el service programado; «cambié la manguera» cierra la falla de la manguera.
+ * Solo lo hace solo (`sure`) cuando no hay duda; si no, la app lo propone para confirmarlo con un toque.
+ */
+import type { LogEvent, Task } from './types';
+import { plain } from './text';
+
+/** Palabras que no dicen de qué parte se habla. */
+const FILLER = new Set(('cambi camb hice hici hizo hicie hicim reali compl gener motor siste maqui tract cosec sembr pulve fumig ferti tolva'
+  + ' revis servi mante repar arreg soluc lista listo andan anda anduv quedo queda estab estan tiene tenia poner pusim nuevo nueva nuevos'
+  + ' horas hora litro pesos dolar cada para pero porqu desde hasta sobre entre atras adela izqui derec lado mucho poco algo ayer manan lunes marte'
+  + ' mierc jueve viern sabad domin esta este esto esas esos toda todo todas todos falla rompi rotur rota roto parte resue termi').split(' '));
+/** Se nombran tanto en una falla como en un service: por sí solas no alcanzan para unirlos. */
+const FLUIDS = new Set(['aceit', 'agua', 'gasoi', 'gas', 'oil', 'combu', 'liqui', 'refri', 'hidra', 'grasa', 'presi', 'tempe']);
+const LEAK = /^(pierd|perd|fuga|gote|chorre)/;
+
+function parts(title: string): { strong: Set<string>; weak: Set<string> } {
+  const strong = new Set<string>(), weak = new Set<string>();
+  for (const w of plain(title).match(/[a-z]{4,}/g) ?? []) {
+    const s = LEAK.test(w) ? 'fuga' : w.replace(/(es|s)$/, '').slice(0, 5);
+    if (FILLER.has(s) || FILLER.has(w.slice(0, 5)) || FILLER.has(w.slice(0, 4))) continue;
+    (FLUIDS.has(s) ? weak : strong).add(s);
+  }
+  return { strong, weak };
+}
+
+const shares = (a: Set<string>, b: Set<string>): number => [...a].filter((x) => b.has(x)).length;
+const same = (a: Set<string>, b: Set<string>): boolean => a.size === b.size && shares(a, b) === a.size;
+
+const SERVICE = /\b(service|servis|servicio|mantenimiento general)\b/;
+const GREASE = /\b(engras[a-z]*|grasa)\b/;
+const REPLACE = /\b(cambi[a-z]*|reempla[a-z]*|renov[a-z]*|puse|pusimos|puso|pusieron|nuev[oa]s?)\b/;
+const REPAIR = /\b(arregl[a-z]*|repar[a-z]*|solucion[a-z]*|sold[a-z]*|resolv[a-z]*|resuelt[oa]s?|cur[ea])\b/;
+const WORKING = /\b((ya|volvio a|quedo|esta) (anda|andar|andando|arranca|arrancar|funciona|funcionar|funcionando|bien|listo|lista))\b/;
+
+export interface Link<T> { target: T; sure: boolean }
+
+/** El mantenimiento programado que cumple este trabajo. */
+export function matchTask(title: string, tasks: readonly Task[]): Link<Task> | null {
+  const t = plain(title), mine = parts(title);
+  const kind = SERVICE.test(t) ? 'service' : GREASE.test(t) ? 'engrase' : REPLACE.test(t) ? 'cambio' : null;
+  const found = tasks.map((task) => {
+    const k = plain(task.title), theirs = parts(task.title);
+    const theirKind = SERVICE.test(k) ? 'service' : GREASE.test(k) ? 'engrase' : 'cambio';
+    if (kind === theirKind && kind !== 'cambio') return { target: task, score: 10, sure: true };
+    // «Cambié aceite y filtros» suele ser el service, pero no siempre está completo.
+    if (theirKind === 'service' && kind === 'cambio' && mine.weak.has('aceit') && !theirs.strong.size) return { target: task, score: 1, sure: false };
+    const common = shares(mine.strong, theirs.strong) * 2 + shares(mine.weak, theirs.weak);
+    return { target: task, score: common, sure: kind === 'cambio' && common > 0 && same(mine.strong, theirs.strong) && same(mine.weak, theirs.weak) };
+  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || Number(b.sure) - Number(a.sure));
+  const [best, second] = found;
+  if (!best) return null;
+  // Dos planes que encajan igual: que elija la persona.
+  return { target: best.target, sure: best.sure && !(second?.sure && second.score === best.score) };
+}
+
+/** La falla o el pendiente que resuelve este trabajo. */
+export function matchIssue(title: string, open: readonly LogEvent[]): Link<LogEvent> | null {
+  const t = plain(title), mine = parts(title);
+  const fixes = REPAIR.test(t) || REPLACE.test(t);
+  const found = open.map((e) => {
+    const theirs = parts(e.title);
+    return { target: e, strong: shares(mine.strong, theirs.strong), weak: shares(mine.weak, theirs.weak) };
+  }).filter((x) => x.strong || (x.weak && REPAIR.test(t))).sort((a, b) => b.strong - a.strong || b.weak - a.weak);
+  const [best, second] = found;
+  if (best) return { target: best.target, sure: fixes && best.strong > 0 && best.strong !== second?.strong };
+  // «Ya lo arreglé», sin decir qué, y hay una sola cosa abierta.
+  const vague = !mine.strong.size && !mine.weak.size;
+  if (vague && open.length === 1 && (REPAIR.test(t) || WORKING.test(t))) return { target: open[0]!, sure: REPAIR.test(t) };
+  if (WORKING.test(t) && open.length === 1) return { target: open[0]!, sure: false };
+  return null;
+}
