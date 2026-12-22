@@ -1,0 +1,79 @@
+import { expect, test } from '@playwright/test';
+import { alDia, anotar, entrar, ir } from './ayuda.ts';
+import { campo } from './datos.ts';
+
+let c: Awaited<ReturnType<typeof campo>>;
+test.beforeEach(async ({ page }) => { c = await campo('El Trébol', { historia: false }); await entrar(page, c.email); });
+const guardados = async () => (await c.db.from('events').select('*').neq('type', 'registro').is('voided_at', null).order('created_at')).data!;
+
+test('si falta la máquina, se guarda igual y se completa con un toque', async ({ page }) => {
+  await anotar(page, 'no arranca');
+  const t = page.getByRole('article').first();
+  await expect(t.getByText('Falta la máquina')).toBeVisible();
+  await t.getByRole('button', { name: 'El Rojo' }).click();
+  await expect(t.getByText('Falta la máquina')).toBeHidden();
+  await alDia(page);
+  expect(await guardados()).toMatchObject([{ machine_id: c.rojo.id, type: 'falla', severity: 3 }]);
+});
+
+test('deshacer y recuperar', async ({ page }) => {
+  await anotar(page, 'El Rojo pinchó una rueda');
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.getByText('Registro anulado')).toBeVisible();
+  await alDia(page);
+  expect(await guardados()).toHaveLength(0);
+  await page.getByRole('button', { name: 'Recuperar' }).click();
+  await alDia(page);
+  await expect.poll(async () => (await guardados()).length).toBe(1);
+});
+
+test('una lectura imposible no cambia las horas hasta que se confirma', async ({ page }) => {
+  await anotar(page, 'El 6155 pierde agua, 48300 horas');
+  const t = page.getByRole('article').first();
+  await expect(t.getByText(/es un salto muy grande/)).toBeVisible();
+  await t.getByRole('button', { name: 'Corregir el número' }).click();
+  await page.getByRole('dialog').getByLabel('Horómetro').fill('4130');
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
+  await expect(t.getByText(/es un salto muy grande/)).toBeHidden();
+  await ir(page, 'Máquinas');
+  await expect(page.getByRole('link', { name: /John Deere 6155M.*4\.130/ })).toBeVisible();
+  await alDia(page);
+  await expect.poll(async () => Number((await c.db.from('machines').select('hours').eq('id', c.deere.id).single()).data!.hours)).toBe(4130);
+});
+
+test('varias cosas en una frase', async ({ page }) => {
+  await anotar(page, 'Engrasé el 6155 y al Rojo le cargué 150 litros de gasoil');
+  const t = page.getByRole('article').first();
+  await expect(t.getByText('John Deere 6155M')).toBeVisible();
+  await expect(t.getByText('150 L', { exact: true })).toBeVisible();
+  await alDia(page);
+  const e = await guardados();
+  expect(e.map((x) => [x.machine_id, x.type])).toEqual(expect.arrayContaining([[c.deere.id, 'mant'], [c.rojo.id, 'comb']]));
+});
+
+test('dos toques: la máquina y lo que pasó', async ({ page }) => {
+  await page.getByRole('group', { name: 'Elegí la máquina' }).getByRole('button', { name: 'New Holland CR 7.90' }).click();
+  await page.getByRole('button', { name: 'Levanta temperatura' }).click();
+  await expect(page.getByRole('article').first().getByText('Falla crítica')).toBeVisible();
+  await alDia(page);
+  expect(await guardados()).toMatchObject([{ machine_id: c.cosechadora.id, title: 'Levanta temperatura', reader: 'persona' }]);
+});
+
+test('lo que se estaba escribiendo no se pierde al cambiar de pantalla ni al cerrar', async ({ page }) => {
+  await page.getByLabel('Contá qué pasó').fill('El 6155 hace un ruido');
+  await ir(page, 'Máquinas'); await ir(page, 'Registrar');
+  await expect(page.getByLabel('Contá qué pasó')).toHaveValue('El 6155 hace un ruido');
+  await page.reload();
+  await expect(page.getByLabel('Contá qué pasó')).toHaveValue('El 6155 hace un ruido');
+});
+
+test('corregir y sumar el costo', async ({ page }) => {
+  await anotar(page, 'Le cambié la batería al 6155');
+  await page.getByRole('button', { name: 'Agregar costo' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByLabel('Costo').fill('180.000');
+  await d.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('article').first().getByText('$ 180.000')).toBeVisible();
+  await alDia(page);
+  await expect.poll(async () => (await guardados())[0]).toMatchObject({ type: 'mant', cost: 180000, title: 'Le cambié la batería' });
+});

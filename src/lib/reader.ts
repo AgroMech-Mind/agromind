@@ -112,6 +112,9 @@ function mentioned(text: string, machines: ReaderMachine[]): string[] {
   return best ? machines.filter((_, i) => scores[i] === best).map((m) => m.id) : [];
 }
 
+/** Qué máquinas podrían ser las de una frase que no alcanza para saberlo. Vacío: puede ser cualquiera. */
+export const candidatesFor = (text: string, machines: ReaderMachine[]): string[] => mentioned(amounts(plain(text)).rest, machines);
+
 /** ¿El fragmento solo nombra una máquina? («y el Puma») */
 function onlyNames(t: string, machines: ReaderMachine[]): boolean {
   const known = new Set('el la los las al a del de en maquina interno'.split(' '));
@@ -265,6 +268,66 @@ export function readWhen(text: string, now: Date): Date | null {
 const spokenDays = (t: string) => t.replace(/\bhace (un|una|dos|tres|cuatro|cinco|seis|siete|ocho|diez|quince) (?=dia|semana|mes)/g, (_, w: string) =>
   `hace ${({ un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, diez: 10, quince: 15 } as Record<string, number>)[w]} `);
 
+// ---------- El título ----------
+
+/** Las palabras con las que se puede nombrar a una máquina. */
+function nameWords(m: ReaderMachine): Set<string> {
+  const out = new Set<string>(['maquina', 'interno', ...(CATEGORY_WORDS[m.category] ?? [])]);
+  for (const w of words(m.brand)) for (const x of [w, ...(BRAND_ALIAS[w] ?? '').split('|')]) if (x) out.add(x);
+  for (const w of words([m.model, m.internal_code, m.nickname].join(' '))) {
+    if (LINKERS.has(w)) continue;
+    out.add(w);
+    const parts = /^(\d+)([a-z]+)$|^([a-z]+)(\d+)$/.exec(w);
+    if (parts) for (const x of parts.slice(1)) if (x) out.add(x);
+    if (/^0+\d/.test(w)) out.add(w.replace(/^0+/, ''));
+  }
+  return out;
+}
+const LINKERS = new Set(['el', 'la', 'al', 'a', 'del', 'de', 'en', 'con', 'para', 'lo']);
+
+const UNIT_HOURS = '(?:horas?|hrs?|hs?)', COINS = '(?:pesos?|mangos|dolar(?:es)?|usd|us\\$|u\\$s|verdes)';
+const READING_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:a las|con|tiene|tenia|en las|va por(?: las)?|marca|hoy|ya|(?:el )?(?:horometro|cuentahoras|reloj)(?: en| marca)?)\\s+)*(\\d[\\d.,]*)\\s*${UNIT_HOURS}?$`);
+const READING_START = new RegExp(`^(?:a las |con )?(\\d[\\d.,]*)\\s*${UNIT_HOURS}[\\s,;:-]+`);
+const COST_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:me|nos|que)\\s+)?(?:(?:sali[oe]|costo|pague|pagamos|gaste|gastamos|cobro|cobraron|por|son|fueron)\\s+(?:unos\\s+|como\\s+)?)*(?:us\\$|u\\$s|u\\$d|usd|\\$)?\\s*(\\d[\\d.,]*)\\s*(mil|lucas?|k|millon(?:es)?|palos?)?\\s*(?:de\\s+)?${COINS}?$`);
+
+/**
+ * El título dice qué pasó. Se le saca lo que ya se ve aparte: el nombre de la máquina al principio o al final,
+ * y las horas y el costo del final. La frase completa queda siempre guardada en el registro.
+ */
+function titleOf(original: string, text: string, m: ReaderMachine | null, a: Amounts): string {
+  const t = spokenNumbers(text);
+  let i = 0, j = t.length;
+  const trim = () => { while (i < j && /[\s,.;:-]/.test(t[i]!)) i++; while (j > i && /[\s,.;:-]/.test(t[j - 1]!)) j--; };
+  trim();
+  const all: [number, number] = [i, j];
+  if (m) {
+    const known = nameWords(m);
+    for (let again = true; again;) {
+      again = false;
+      const s = t.slice(i, j), reading = READING_END.exec(s), cost = COST_END.exec(s), first = READING_START.exec(s);
+      if (a.reading != null && reading && parseNumber(reading[1]!) === a.reading) { j = i + reading.index; again = true; }
+      else if (a.cost != null && cost && Math.abs(parseNumber(cost[1]!) * scale(cost[2]) - a.cost) < 0.01) { j = i + cost.index; again = true; }
+      else if (a.reading != null && first && parseNumber(first[1]!) === a.reading) { i += first[0].length; again = true; }
+      else {
+        const list = [...s.matchAll(/[a-z0-9]+/g)], n = list.length, is = (k: number) => known.has(list[k]![0]), links = (k: number) => LINKERS.has(list[k]![0]);
+        let head = 0;
+        while (head < n && links(head)) head++;
+        const named = head;
+        while (head < n && is(head)) head++;
+        let tail = n;
+        while (tail > 0 && is(tail - 1)) tail--;
+        const last = tail;
+        while (tail > 0 && links(tail - 1)) tail--;
+        if (head > named && head < n) { i += list[head]!.index; again = true; }
+        else if (last < n && tail < last && tail >= 2) { j = i + list[tail - 1]!.index + list[tail - 1]![0].length; again = true; }
+      }
+      trim();
+    }
+  }
+  if (!/[a-z]{3}/.test(t.slice(i, j))) [i, j] = all;
+  return capitalize(original.slice(i, j).slice(0, 200).trim());
+}
+
 // ---------- La frase completa ----------
 
 interface Group { from: number; to: number; type: LogType | null; ids: string[]; also: string[][]; a: Amounts; nameOnly: boolean }
@@ -334,9 +397,9 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       if (n != null) { type = 'horas'; reading = n; }
     }
     if (!type) { type = guess(spokenNumbers(text), x.a); doubt = true; }
-    const title = original.slice(x.from, x.to).replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '').slice(0, 200);
+    const machine = several ? null : machines.find((z) => z.id === machine_id) ?? null;
     return {
-      machine_id, candidates: machine_id ? [] : ids, type, title: capitalize(title),
+      machine_id, candidates: machine_id ? [] : ids, type, title: titleOf(original.slice(x.from, x.to), text, machine, x.a),
       severity: type === 'falla' ? severityOf(text) : null,
       // «500 litros entre el Puma y el Massey»: no se sabe cuánto a cada una, no se inventa.
       reading: several ? null : reading,

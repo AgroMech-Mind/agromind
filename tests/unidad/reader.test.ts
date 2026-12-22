@@ -111,10 +111,6 @@ describe('frases', () => {
   it('lo que se carga a varias máquinas no se reparte a ojo', () => {
     expect(resumen('Cargamos 500 litros entre el Puma y el Massey')).toEqual(['m3|comb|', 'm4|comb|']);
   });
-
-  it('el título conserva las palabras de la persona', () => {
-    expect(readPhrase('  el 6155 pierde aceite por el cárter, 4830 horas ', flota).events[0]!.title).toBe('El 6155 pierde aceite por el cárter, 4830 horas');
-  });
 });
 
 /** Frases que sirvieron para medir el lector y después para ajustarlo. Que quede dudosa es aceptable: la app pregunta. */
@@ -178,5 +174,26 @@ describe('texto', () => {
     expect(spokenNumbers(t).replace(/\s+/g, ' ')).toBe('puse 35 litros y 1200 pesos');
     expect(spokenNumbers(t)).toHaveLength(t.length);
     expect(spokenNumbers('una rueda y dos correas')).toBe('una rueda y dos correas');
+  });
+});
+
+describe('el título', () => {
+  const casos: [string, string][] = [
+    ['El 6155 pierde aceite por el cárter, 4830 horas', 'Pierde aceite por el cárter'],
+    ['El Puma no arranca', 'No arranca'],
+    ['Cargué 200 litros de gasoil al Puma', 'Cargué 200 litros de gasoil'],
+    ['Le hice el service al 6155 a las 4830 horas, 180 mil pesos', 'Le hice el service'],
+    ['Se rompió la manguera del Puma', 'Se rompió la manguera'],
+    ['6155 4830 hs cambio de aceite', 'Cambio de aceite'],
+    ['Le cambié la batería al Puma, me salió 180 mil pesos', 'Le cambié la batería'],
+    // Lo que hace falta para entenderlo se queda.
+    ['El motor del Puma se recalienta', 'El motor del Puma se recalienta'],
+    ['No arranca hace 3 horas', 'No arranca hace 3 horas'],
+    ['Lavé el Puma', 'Lavé el Puma'],
+    ['Service de 500 horas al Puma', 'Service de 500 horas'],
+    ['El Puma tiene prendido el testigo rojo', 'Tiene prendido el testigo rojo'],
+  ];
+  it.each(casos)('%s', (frase, titulo) => {
+    expect(readPhrase(frase, flota, flota[0]!.id).events[0]!.title).toBe(titulo);
   });
 });

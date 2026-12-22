@@ -1,0 +1,88 @@
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { parseNumber } from '../../lib/text';
+import { amountsOf } from '../../lib/format';
+import { SEVERITY, TYPE_LABEL, type EventType, type LogEvent } from '../../lib/types';
+import { Icon, type IconName } from './icons';
+
+export function Button({ kind = 'main', icon, className = '', children, ...rest }: ComponentProps<'button'> & { kind?: 'main' | 'soft' | 'lime' | 'ghost' | 'danger' | 'link'; icon?: IconName }) {
+  return <button type="button" {...rest} className={`btn ${kind} ${className}`}>{icon && <Icon name={icon} />}{children}</button>;
+}
+
+/** Botón que cumple una sola vez mientras la acción está en curso. */
+export function AsyncButton({ run, children, disabled, ...rest }: Omit<ComponentProps<typeof Button>, 'onClick'> & { run: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return <Button {...rest} disabled={disabled || busy} aria-busy={busy} onClick={() => { setBusy(true); void run().finally(() => setBusy(false)); }}>{children}</Button>;
+}
+
+export function Chip({ on, className = '', ...rest }: ComponentProps<'button'> & { on?: boolean }) {
+  return <button type="button" {...rest} aria-pressed={on} className={`chip ${on ? 'on' : ''} ${className}`} />;
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return <div className="field"><label htmlFor={id}>{label}</label>{children(id)}{hint && <small>{hint}</small>}</div>;
+}
+
+/** Número escrito como se escribe acá: «1.250,5». */
+export function NumberInput({ value, onChange, unit, ...rest }: Omit<ComponentProps<'input'>, 'value' | 'onChange'> & { value: number | null; onChange: (n: number | null) => void; unit?: string }) {
+  const show = (n: number | null) => (n == null ? '' : String(n).replace('.', ','));
+  const [text, setText] = useState(show(value));
+  const last = useRef(value);
+  // Si el valor cambió desde afuera se muestra ese; si no, se respeta lo que se está escribiendo.
+  useEffect(() => { if (value !== last.current) { last.current = value; setText(show(value)); } }, [value]);
+  return (
+    <span className="unit">
+      <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => {
+        const t = e.target.value.replace(/[^\d.,]/g, '');
+        setText(t);
+        const n = t ? parseNumber(t) : NaN;
+        last.current = Number.isFinite(n) ? n : null;
+        onChange(last.current);
+      }} />
+      {unit && <i>{unit}</i>}
+    </span>
+  );
+}
+
+/** Ventana que sube desde abajo en el teléfono y va al centro en pantallas grandes. */
+export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null), id = useId();
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    document.documentElement.classList.add('locked');
+    return () => document.documentElement.classList.remove('locked');
+  }, []);
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby={id} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
+      <div className="sheet-in">
+        <header><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Cerrar" onClick={onClose}><Icon name="close" /></button></header>
+        <div className="sheet-body">{children}</div>
+        {footer && <footer>{footer}</footer>}
+      </div>
+    </dialog>
+  );
+}
+
+const TYPE_ICON: Record<EventType, IconName> = { falla: 'alert', mant: 'wrench', comb: 'fuel', horas: 'clock', nota: 'note', pend: 'flag', registro: 'plus', orden: 'list', diag: 'search', rep: 'wrench' };
+export const severityTone = (s: number | null): string => ((s ?? 0) >= 2 ? 'er' : s === 1 ? 'wn' : 'mu');
+export const typeTone = (e: Pick<LogEvent, 'type' | 'severity'>): string => (e.type === 'falla' ? severityTone(e.severity) : e.type === 'mant' || e.type === 'rep' ? 'ok' : e.type === 'pend' ? 'wn' : 'mu');
+
+export const TypeIcon = ({ e }: { e: Pick<LogEvent, 'type' | 'severity'> }) => <span className={`ti ${typeTone(e)}`}><Icon name={TYPE_ICON[e.type]} /></span>;
+export const typeText = (e: Pick<LogEvent, 'type' | 'severity'>): string =>
+  (e.type === 'falla' && e.severity != null ? `Falla ${SEVERITY[e.severity]!.toLowerCase()}` : TYPE_LABEL[e.type]);
+export const Badge = ({ tone, children }: { tone: string; children: ReactNode }) => <span className={`badge ${tone}`}>{children}</span>;
+
+export function Amounts({ e }: { e: LogEvent }) {
+  const list = amountsOf(e);
+  return list.length ? <span className={`amounts ${e.reading_ok ? '' : 'off'}`}>{list.join(' · ')}</span> : null;
+}
+
+export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
+  return <div className="empty"><Icon name={icon} size={34} /><h3>{title}</h3>{children && <div>{children}</div>}</div>;
+}
+
+export function Section({ title, count, action, children }: { title: string; count?: number; action?: ReactNode; children: ReactNode }) {
+  return <section className="sec"><div className="sec-h"><h2>{title}{count != null && <span className="count">{count}</span>}</h2>{action}</div>{children}</section>;
+}

@@ -5,7 +5,7 @@ test-results/
 playwright-report/
 .env
 .env.*
-!.env.example
+!.env.e2e
 supabase/.temp/
 supabase/.branches/
 supabase/functions/.env
