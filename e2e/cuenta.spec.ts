@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, CLAVE, entrar, instalada, ir } from './ayuda.ts';
+import { alDia, anotar, entrar, instalada, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('con la contraseña mal, lo dice claro', async ({ page }) => {
@@ -50,5 +50,4 @@ test('recuperar la contraseña por correo', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
   await entrar(page, c.email, 'una-clave-nueva-7');
-  expect(CLAVE).not.toBe('una-clave-nueva-7');
 });

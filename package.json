@@ -22,6 +22,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
@@ -32,6 +33,7 @@
     "supabase": "^3.8.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   }
 }

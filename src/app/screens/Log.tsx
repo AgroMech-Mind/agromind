@@ -1,6 +1,6 @@
 /** Registrar: decirlo, escribirlo, sacar una foto o tocar dos botones. Se guarda primero y se corrige después. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { hours, machineName, amountsOf } from '../../lib/format';
+import { amountsOf, hours, machineName, toMachine } from '../../lib/format';
 import { capture, shortcuts, tap, type Shortcut } from '../../lib/log';
 import type { Machine, Source } from '../../lib/types';
 import { useApp } from '../context';
@@ -167,7 +167,7 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
 
 function Examples({ onPick }: { onPick: (t: string) => void }) {
   const { view } = useApp(), [a, b] = view.machines, h = Math.round((view.hours.get(a!.id) ?? 0) + 12);
-  const list = [`${machineName(a!)} pierde aceite${h > 12 ? `, ${h} horas` : ''}`, `Cargué 200 litros de gasoil a ${machineName(b ?? a!)}`, `Le hice el service a ${machineName(a!)}, 180 mil pesos`];
+  const list = [`${machineName(a!)} pierde aceite${h > 12 ? `, ${h} horas` : ''}`, `Cargué 200 litros de gasoil ${toMachine(b ?? a!)}`, `Le hice el service ${toMachine(a!)}, 180 mil pesos`];
   return <div className="examples"><p className="mu">Se dice así, como te salga. Tocá un ejemplo para probar:</p>{list.map((t) => <button type="button" key={t} onClick={() => onPick(t)}>«{t}»</button>)}</div>;
 }
 

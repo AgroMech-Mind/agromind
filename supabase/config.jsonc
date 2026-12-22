@@ -472,6 +472,14 @@
     // },
   },
 
+  "functions": {
+    // La app la llama con la sesión de la persona. En las pruebas, la IA la hace tests/claude-falso.mjs.
+    "interpretar": {
+      "verify_jwt": true,
+      "import_map": "./functions/interpretar/deno.json"
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

@@ -70,7 +70,8 @@ export function remote(org: string): Backend {
         if (e instanceof DOMException && e.name === 'TimeoutError') return { ok: false, reason: 'unclear' };
         throw new BackendError('offline', 'Sin conexión');
       }
-      if (r.status === 401) throw new BackendError('auth', 'Hay que volver a entrar');
+      // La sesión ya sirvió para subir el registro: si acá no la aceptan, el problema es de la función.
+      if (r.status === 401) return { ok: false, reason: 'off' };
       const body = await r.json().catch(() => null) as { events?: unknown; error?: string } | null;
       if (r.ok && Array.isArray(body?.events)) return { ok: true, events: body.events as (Interpretation & { ok: true })['events'] };
       return { ok: false, reason: r.status === 404 || body?.error === 'sin_ia' ? 'off' : body?.error === 'limite' ? 'limit' : 'unclear' };

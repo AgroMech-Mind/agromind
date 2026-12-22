@@ -16,6 +16,8 @@ export function machineName(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 'c
   if (m.nickname) return m.nickname;
   return [m.brand, m.model].filter(Boolean).join(' ') || [m.category, m.internal_code].filter(Boolean).join(' ');
 }
+/** «al Rojo», «a John Deere 6155M». */
+export const toMachine = (m: Parameters<typeof machineName>[0]): string => `a ${machineName(m)}`.replace(/^a el /i, 'al ');
 /** Lo que completa al nombre: si hay apodo, marca y modelo; si no, la categoría. Más el interno. */
 export function machineDetail(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 'category' | 'internal_code'>): string {
   const model = [m.brand, m.model].filter(Boolean).join(' ');

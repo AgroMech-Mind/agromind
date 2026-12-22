@@ -32,7 +32,7 @@ function offline(): Plugin {
         for (const n of [...(f.viteMetadata?.importedCss ?? []), ...(f.viteMetadata?.importedAssets ?? [])]) files.add(n);
       };
       visit(entry.fileName);
-      for (const name of [...files]) {
+      for (const name of Array.from(files)) {
         const f = bundle[name];
         if (name.endsWith('.css') && f?.type === 'asset') for (const [, font] of String(f.source).matchAll(/url\(\.?\/?([\w.-]+\.woff2)\)/g)) files.add(`assets/${font}`);
       }

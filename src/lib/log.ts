@@ -68,7 +68,7 @@ export function capture(v: View, org: string, input: CaptureInput): Capture {
     id, org_id: org, text, source: input.source, photos: photos.map((_, i) => `${org}/${id}/${i}.jpg`),
     occurred_at: iso(when), voided_at: null, created_at: iso(now),
   };
-  const drafts: EventFields[] = read.events.length ? read.events.map(({ candidates: _, ...e }) => e)
+  const drafts: EventFields[] = read.events.length ? read.events.map(({ candidates: _candidates, ...e }) => e)
     : photos.length ? [{ type: 'nota', title: 'Foto sin detalle', machine_id: machine ?? (v.machines.length === 1 ? v.machines[0]!.id : null), doubt: true }] : [];
   // Un arreglo puede cerrar lo que se cuenta en la misma frase, pero dos trabajos no cumplen el mismo service.
   const used = new Set<string>();
