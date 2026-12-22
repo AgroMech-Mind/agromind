@@ -1,0 +1,3 @@
+{
+  "ignorePatterns": ["/app/", "/assets/", "/dist/", "/dist-e2e/"]
+}
