@@ -1,9 +1,10 @@
 /* Abre la app sin señal y recibe lo que se comparte desde otras apps. Los datos no pasan por acá: los maneja la app. */
-const VERSION = "1504322ceff7", FILES = ["./","./manifest.webmanifest","../icono.svg","../icono-192.png","../assets/app-B-7UIovN.css","../assets/app-DWYbFSYp.js","../assets/archivo-latin-wght-normal-E0tuGl4L.woff2","../assets/speech-gKK4rgwR.js"];
+const VERSION = "3b3bea6a84b0", FILES = [["./","sha256-U49FeIUyNf6e3iV8oX6kgRqRvZmOZ9wAtaETJovHz8M="],["../app/manifest.webmanifest","sha256-qfxRivG1TyMqS0fFI+aOVS/D/QdXf2TVBenOOMj56zk="],["../icono.svg","sha256-RhMoptfHG7KyNOA37iI0A0gU/fMzNlWEACd/JOYezd8="],["../icono-192.png","sha256-5yg6mxR3bhluNJ0o1yssZsEESXumBMKNNL1LuDRK3MU="],["../assets/app-B-7UIovN.css","sha256-6D0vATT004Dkopv0NJ38hrt0x9spjXSWjtJP7Q5jv3A="],["../assets/app-DWYbFSYp.js","sha256-ZjV02p0twDah5QutB9X/jWlbH6RnycVlcLAvBrbUZmA="],["../assets/archivo-latin-wght-normal-E0tuGl4L.woff2","sha256-j3BIBtvt6q7KM0sR7DSLw6w6Q51kMVRLOvtU9TTuSWc="],["../assets/speech-gKK4rgwR.js","sha256-sbGrsRTj3kImDnUAomhDe6Q8LBeYLSoVqKCOy/tx5HE="]];
 const CACHE = `agromind-${VERSION}`, HOME = new URL('./', self.location).href;
 
+// Cada archivo va con su huella: si justo se está publicando y llega uno de otra versión, no se instala y se prueba de nuevo después.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map(([f, integrity]) => new Request(f, { cache: 'reload', integrity })))));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {

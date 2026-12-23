@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -8,21 +9,30 @@ import { campo } from './datos.ts';
 
 const TIPOS: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
-/** La app compilada en un servidor propio, donde se puede publicar otra versión en medio de la prueba. */
-const test = base.extend<{ sitio: { url: string; publicar: () => void } }>({
+/** La versión siguiente: la misma página con algo distinto, y su lista de archivos al día. */
+const otraPagina = (html: Buffer) => Buffer.concat([html, Buffer.from('<!-- otra -->')]);
+const huella = (x: Buffer) => `sha256-${createHash('sha256').update(x).digest('base64')}`;
+const otraLista = async (sw: Buffer) => {
+  const html = await readFile('dist-e2e/app/index.html');
+  return Buffer.from(sw.toString().replace('`agromind-${VERSION}`', "'agromind-nueva'").replace(huella(html), huella(otraPagina(html))));
+};
+
+/** La app compilada en un servidor propio, donde se puede publicar otra versión en medio de la prueba, completa o a medias. */
+const test = base.extend<{ sitio: { url: string; publicar: (cuanto?: 'a medias') => void } }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright pide que el primer parámetro se escriba así
   sitio: async ({}, use) => {
-    let otra = false;
+    let lista = false, pagina = false;
     const s = createServer((q, r) => void (async () => {
       const ruta = new URL(q.url!, 'http://x').pathname.replace(/\/$/, '/index.html');
       try {
-        const archivo = await readFile(join('dist-e2e', normalize(ruta)));
-        r.writeHead(200, { 'content-type': TIPOS[extname(ruta)] ?? 'application/octet-stream' });
-        r.end(otra && ruta === '/app/sw.js' ? archivo.toString().replace('`agromind-${VERSION}`', "'agromind-nueva'") : archivo);
+        let archivo = await readFile(join('dist-e2e', normalize(ruta)));
+        if (lista && ruta === '/app/sw.js') archivo = await otraLista(archivo);
+        if (pagina && ruta === '/app/index.html') archivo = otraPagina(archivo);
+        r.writeHead(200, { 'content-type': TIPOS[extname(ruta)] ?? 'application/octet-stream' }).end(archivo);
       } catch { r.writeHead(404).end(); }
     })());
     await new Promise<void>((ok) => { s.listen(0, '127.0.0.1', ok); });
-    await use({ url: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, publicar: () => { otra = true; } });
+    await use({ url: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, publicar: (cuanto) => { lista = true; pagina = !cuanto; } });
     s.closeAllConnections(); s.close();
   },
   baseURL: async ({ sitio }, use) => use(sitio.url),
@@ -53,4 +63,20 @@ test('actualizar no pierde lo que se estaba escribiendo', async ({ page, sitio }
   await expect.poll(() => versiones(page)).toEqual(['agromind-nueva']);
   await expect(page.getByLabel('Contá qué pasó')).toHaveValue('el Rojo pierde');
   await expect(page.getByText('Hay una versión nueva')).toBeHidden();
+});
+
+test('si justo se está publicando, espera a que esté completa', async ({ page, context, sitio }) => {
+  await page.goto('/app/'); await instalada(page);
+  const aviso = page.getByText('Hay una versión nueva');
+  // Llega la lista nueva con la página anterior: guardarlas juntas dejaría la app sin poder abrir sin señal.
+  sitio.publicar('a medias'); await volver(page);
+  await expect.poll(() => versiones(page)).toContain('agromind-nueva');
+  await expect.poll(() => page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return !!r?.installing; })).toBe(false);
+  await expect(aviso).toBeHidden();
+  sitio.publicar(); await volver(page);
+  await page.getByRole('button', { name: 'Actualizar' }).click();
+  await expect.poll(() => versiones(page)).toEqual(['agromind-nueva']);
+  await context.setOffline(true); await page.reload();
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(async () => (await fetch('./')).text())).toContain('<!-- otra -->');
 });

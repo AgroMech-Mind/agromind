@@ -2,8 +2,9 @@
 const VERSION = '__VERSION__', FILES = '__FILES__';
 const CACHE = `agromind-${VERSION}`, HOME = new URL('./', self.location).href;
 
+// Cada archivo va con su huella: si justo se está publicando y llega uno de otra versión, no se instala y se prueba de nuevo después.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map(([f, integrity]) => new Request(f, { cache: 'reload', integrity })))));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {

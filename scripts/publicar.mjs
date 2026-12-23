@@ -16,12 +16,11 @@ const pisa = nuevos.find((f) => PROPIOS.includes(f.split('/')[0]));
 if (pisa) throw new Error(`La web no puede tener «${pisa}»: pisaría el código`);
 
 const antes = existsSync(lista) ? JSON.parse(readFileSync(lista, 'utf8')) : { actual: [], anterior: [] };
-const quedan = new Set([...nuevos, ...antes.actual]);
-const viejos = antes.anterior.filter((f) => !quedan.has(f));
+// Si los archivos se llaman igual que los de ahora, es la misma versión: la anterior se conserva.
+const igual = JSON.stringify(antes.actual) === JSON.stringify(nuevos), quedan = new Set([...nuevos, ...antes.actual]);
+const viejos = igual ? [] : antes.anterior.filter((f) => !quedan.has(f));
 for (const f of viejos) rmSync(join(raiz, f), { force: true });
 for (const f of nuevos) cpSync(join(dist, f), join(raiz, f));
 writeFileSync(join(raiz, '.nojekyll'), '');
-// Publicar dos veces lo mismo no hace perder la versión anterior.
-const igual = JSON.stringify(antes.actual) === JSON.stringify(nuevos);
 writeFileSync(lista, `${JSON.stringify({ actual: nuevos, anterior: igual ? antes.anterior : antes.actual }, null, 1)}\n`);
 console.log(`${nuevos.length} archivos copiados, ${viejos.length} viejos borrados. Falta: git add -A && git commit && git push`);
