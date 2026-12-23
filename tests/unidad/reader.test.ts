@@ -86,6 +86,36 @@ const FRASES: [string, string | null, string[]][] = [
   ['cambié aceite al 6155 a las 4830 y al Puma a las 6130', null, ['m1|mant|h4830', 'm3|mant|h6130']],
   ['cambié filtros al 6155 180 mil y al Puma 200 mil', null, ['m1|mant|p180000', 'm3|mant|p200000']],
   ['el 6155 pierde aceite y el Puma 6130', null, ['m1|falla|s2', 'm3|horas|h6130']],
+  ['el Puma terminó el lote 12', null, ['m3|nota|']],
+  // Dictado: sin comas
+  ['cargué 180 litros al 6155 200 al puma y 150 al t7', null, ['m1|comb|l180', 'm3|comb|l200', 'm2|comb|l150']],
+  ['180 litros al 6155 200 litros al puma', null, ['m1|comb|l180', 'm3|comb|l200']],
+  ['cargué gasoil al 6155 180 al puma 200', null, ['m1|comb|l180', 'm3|comb|l200']],
+  ['cambié aceite al 6155 a las 4830 al puma a las 6130', null, ['m1|mant|h4830', 'm3|mant|h6130']],
+  ['el puma pierde aceite el massey no arranca', null, ['m3|falla|s2', 'm4|falla|s3']],
+  ['el massey no arranca el puma pierde aceite', null, ['m4|falla|s3', 'm3|falla|s2']],
+  ['el 6155 trabajó 8 horas el puma 10', null, ['m1|horas|r8', 'm3|horas|r10']],
+  ['el 6155 trabajó 8 horas el puma trabajó 10', null, ['m1|horas|r8', 'm3|horas|r10']],
+  ['6155 4830 puma 6130', null, ['m1|horas|h4830', 'm3|horas|h6130']],
+  ['engrasé el 6155 cambié el aceite del puma', null, ['m1|mant|', 'm3|mant|']],
+  ['engrasé el 6155 el puma y el massey', null, ['m1|mant|', 'm3|mant|', 'm4|mant|']],
+  ['cambié aceite y filtros del puma 180 mil 6130 horas', null, ['m3|mant|h6130 p180000']],
+  ['le hice el service al 6155 a las 4830 le cambié los filtros gasté 180 mil', null, ['m1|mant|h4830 p180000']],
+  ['el puma hace ruido a las 2000 vueltas', null, ['m3|falla|s1']],
+  ['cambié aceite y filtros al 6155 se rompió la correa al T7', null, ['m1|mant|', 'm2|falla|s3']],
+  ['cambié aceite y filtros al 6155, cambié aceite y filtros al T7', null, ['m1|mant|', 'm2|mant|']],
+  ['cambié aceite y filtros al 6155 cambié aceite y filtros al T7', null, ['m1|mant|', 'm2|mant|']],
+  ['cargué 180 litros al 6155 y cambié aceite y filtros al T7', null, ['m1|comb|l180', 'm2|mant|']],
+  ['engrasé el 6155 y revisé el nivel y el puma no arranca', null, ['m1|mant|', 'm3|falla|s3']],
+  ['engrasé el 6155 y revisé el nivel del puma', null, ['m1|mant|', 'm3|mant|']],
+  // Arreglar una pérdida no es una falla nueva
+  ['arreglé la pérdida de aceite del Puma', null, ['m3|mant|']],
+  ['el Puma quedó arreglado de la pérdida', null, ['m3|mant|']],
+  ['arreglé la manguera del Puma sigue perdiendo aceite', null, ['m3|falla|s2']],
+  ['no pude arreglar la pérdida del Puma', null, ['m3|falla|s2']],
+  // Dos máquinas en una sola acción: no se elige una por la persona
+  ['le cambié la rueda al massey con la del puma', null, ['?2|mant|']],
+  ['le puse la batería del massey al puma', null, ['?2|mant|']],
   // Una cifra sin unidad
   ['el Puma tira 3 códigos', null, ['m3|falla|s2']],
   ['cargué 180 al 6155', null, ['m1|comb|l180']],
@@ -205,6 +235,23 @@ describe('frases', () => {
     expect(resumen('cambié aceite al Puma, 21.450', null, con)).toEqual(['m3|mant|p21450']);
   });
 
+  it('un apodo que también es una palabra común', () => {
+    const rojo: ReaderMachine = { id: 'm11', category: 'Tractor', brand: 'Massey Ferguson', model: '290', internal_code: null, hours: 9000, nickname: 'El Rojo' };
+    const con = [...flota.filter((m) => m.id !== 'm4'), rojo];
+    expect(resumen('el 6155 tiene prendido el testigo rojo', null, con)).toEqual(['m1|falla|s2']);
+    expect(resumen('el Rojo pierde aceite', null, con)).toEqual(['m11|falla|s2']);
+    expect(resumen('rojo 9050', null, con)).toEqual(['m11|horas|h9050']);
+    expect(resumen('cargué 200 al rojo 180 al puma', null, con)).toEqual(['m11|comb|l200', 'm3|comb|l180']);
+  });
+
+  it('una fecha no nombra a una máquina', () => {
+    const cr: ReaderMachine = { id: 'm12', category: 'Cosechadora', brand: 'New Holland', model: 'CR 7.90', internal_code: null, hours: 2000, nickname: null };
+    expect(resumen('el 7 de enero cambié el aceite al 6155', null, [...flota, cr])).toEqual(['m1|mant|']);
+    for (const f of ['la 790 no arranca', 'la CR 7.90 no arranca', 'la cr 7 90 no arranca', 'la CR790 no arranca']) expect(resumen(f, null, [...flota, cr])).toEqual(['m12|falla|s3']);
+    expect(resumen('el T7 190 no arranca', null, [...flota, cr])).toEqual(['m2|falla|s3']);
+    expect(resumen('la CR 7.90 pierde aceite el 6155 trabajó 8 horas', null, [...flota, cr])).toEqual(['m12|falla|s2', 'm1|horas|r8']);
+  });
+
   it('una máquina que todavía no tiene horas', () => {
     const nueva: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 374', internal_code: '-', hours: 0, nickname: null };
     expect(resumen('valtra 2350', null, [...flota, nueva])).toEqual(['m8|horas|h2350']);
@@ -292,6 +339,24 @@ describe('texto', () => {
     expect(spokenNumbers('una rueda y dos correas')).toBe('una rueda y dos correas');
     expect(['ciento ochenta mil', 'cuarenta mil quinientos', 'mil gracias', 'dos millones'].map((x) => spokenNumbers(x).trim())).toEqual(['180000', '40500', 'mil gracias', '2 millones']);
   });
+});
+
+it('dos máquinas en una frase: cada cosa va a la suya, haya o no comas', () => {
+  const maquinas = [['el 6155', 'm1'], ['el Puma', 'm3'], ['la sembradora', 'm5'], ['el T7', 'm2']] as const;
+  const pasa = [['pierde aceite por el cárter', 'falla'], ['no arranca', 'falla'], ['trabajó 8 horas', 'horas'], ['anda bien', 'nota'], ['necesita cambio de aceite', 'pend']] as const;
+  const hice = [['cambié aceite y filtros', 'mant'], ['cargué 180 litros', 'comb'], ['se rompió la correa', 'falla'], ['hay que cambiar la batería', 'pend'], ['arreglé la pérdida', 'mant']] as const;
+  const al = (c: string) => c.replace(/^el /, 'al ').replace(/^la /, 'a la ');
+  const mal: string[] = [];
+  const leer = (frase: string, bien: string) => {
+    const sale = readPhrase(frase, flota).events.map((e) => `${e.machine_id}:${e.type}`).join(' ');
+    if (sale !== bien) mal.push(`${frase} → ${sale}`);
+  };
+  for (const [c, i] of maquinas) for (const [d, j] of maquinas) if (i !== j) for (const sep of [' ', ', ', ' y ']) {
+    for (const [q, t] of pasa) for (const [r, u] of pasa) leer(`${c} ${q}${sep}${d} ${r}`, `${i}:${t} ${j}:${u}`);
+    for (const [q, t] of hice) for (const [r, u] of hice) leer(`${q} ${al(c)}${sep}${r} ${al(d)}`, `${i}:${t} ${j}:${u}`);
+    for (const [q, t] of hice) for (const [r, u] of pasa) leer(`${q} ${al(c)}${sep}${d} ${r}`, `${i}:${t} ${j}:${u}`);
+  }
+  expect(mal).toEqual([]);
 });
 
 describe('el título', () => {

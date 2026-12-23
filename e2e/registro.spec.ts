@@ -64,6 +64,16 @@ test('en el apuro: varias máquinas y la plata sin decir «pesos»', async ({ pa
   expect(e).toEqual(expect.arrayContaining([[c.deere.id, 'comb', 180, 0, false], [c.rojo.id, 'comb', 200, 0, false], [c.deere.id, 'mant', 0, 180000, false]]));
 });
 
+test('dictado sin comas: cada falla va a su máquina', async ({ page }) => {
+  await anotar(page, 'el 6155 pierde aceite el Rojo no arranca');
+  const t = page.getByRole('article').first();
+  for (const x of ['Pierde aceite', 'No arranca']) await expect(t.getByText(x, { exact: true })).toBeVisible();
+  await alDia(page);
+  const e = (await guardados()).map((x) => [x.machine_id, x.type, x.title, x.severity]);
+  expect(e).toHaveLength(2);
+  expect(e).toEqual(expect.arrayContaining([[c.deere.id, 'falla', 'Pierde aceite', 2], [c.rojo.id, 'falla', 'No arranca', 3]]));
+});
+
 test('dos toques: la máquina y lo que pasó', async ({ page }) => {
   await page.getByRole('group', { name: 'Elegí la máquina' }).getByRole('button', { name: 'New Holland CR 7.90' }).click();
   await page.getByRole('button', { name: 'Levanta temperatura' }).click();

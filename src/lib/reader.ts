@@ -59,37 +59,54 @@ const BRAND_ALIAS: Record<string, string> = {
 };
 const BRAND_NOISE = new Set(['generica', 'new', 'don', 'sin', 'marca']);
 
-interface Matcher { score(t: string): number }
+/** Las partes de un modelo con punto: «CR 7.90» → cr, 7, 90. */
+const dotted = (model: string): string[][] => [...plain(model).matchAll(/([a-z]*)\s?(\d+)\.(\d{2,3})(?!\d)/g)].map((g) => g.slice(1));
+
+/** Apodos que también son palabras comunes: «el Rojo» es una máquina, «el testigo rojo» no. */
+const COMMON = /^(roj|colorad|amarill|blanc|negr|viej|nuev|chic|gord|flac)[oa]$|^(verde|azul|gris|naranja|celeste|grande)$/;
+const ARTICLE = '(?:el|la|los|las|al|del)';
+const NOT_DATE = '(?!\\s*(?:/|de (?:ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)))';
+
+interface Matcher {
+  score(t: string): number;
+  /** Todas las formas de nombrarla, para saber en qué parte de la frase aparece. */
+  name: RegExp;
+}
 const matchers = new WeakMap<ReaderMachine, Matcher>();
 
 function matcher(m: ReaderMachine): Matcher {
   const cached = matchers.get(m);
   if (cached) return cached;
+  const forms: string[] = [];
   const rx = (re: string) => new RegExp(`(?:^|[^a-z0-9])(?:${re})(?![a-z0-9])`);
+  const name = (re: string) => { forms.push(re); return rx(re); };
   const category = (CATEGORY_WORDS[m.category] ?? []).join('|');
   const strong: [RegExp, number][] = [], weak: RegExp[] = [], short: [RegExp, RegExp][] = [];
 
   const nick = words(m.nickname ?? '').filter((w) => !['el', 'la', 'los', 'las'].includes(w));
-  if (nick.length && nick.join('').length > 2) strong.push([rx(nick.join('[\\s-]+')), 7]);
+  if (nick.length === 1 && COMMON.test(nick[0]!)) strong.push([name(`${ARTICLE}\\s+${nick[0]}|^\\s*${nick[0]}`), 7]);
+  else if (nick.join('').length > 2) strong.push([name(nick.join('[\\s-]+')), 7]);
 
   const code = plain(m.internal_code ?? '').match(/[a-z]+|\d+/g) ?? [];
   const codeNumber = code.filter((x) => /\d/.test(x)).pop();
-  if (code.length > 1) strong.push([rx(code.map((x) => (/\d/.test(x) ? `0*${Number(x)}` : x)).join('[\\s-]*')), 6]);
-  else if (code.length === 1 && !codeNumber && code[0]!.length > 2) strong.push([rx(code[0]!), 6]);
-  if (codeNumber) strong.push([rx(`(?:${category ? `${category}|` : ''}interno|maquina)\\s+(?:numero |nro\\.? |n )?0*${Number(codeNumber)}`), 5]);
+  if (code.length > 1) strong.push([name(code.map((x) => (/\d/.test(x) ? `0*${Number(x)}` : x)).join('[\\s-]*')), 6]);
+  else if (code.length === 1 && !codeNumber && code[0]!.length > 2) strong.push([name(code[0]!), 6]);
+  if (codeNumber) strong.push([name(`(?:${category ? `${category}|` : ''}interno|maquina)\\s+(?:numero |nro\\.? |n )?0*${Number(codeNumber)}`), 5]);
 
   const brandWords = words(m.brand).filter((w) => w.length > 2 && !BRAND_NOISE.has(w));
-  const brand = brandWords.length ? rx(brandWords.map((w) => BRAND_ALIAS[w] ?? w).join('|')) : null;
+  const brand = brandWords.length ? name(brandWords.map((w) => BRAND_ALIAS[w] ?? w).join('|')) : null;
 
+  // «CR 7.90» se dice «la 790», «T7.190» se dicta «T7 190».
+  for (const [letters, a, b] of dotted(m.model)) weak.push(name(`(?:${letters ? `${letters}\\s?|` : ''}${ARTICLE}\\s+)${a}[.\\s]?${b}`));
   for (const w of words(m.model)) {
     if (ALL_CATEGORY_WORDS.includes(w)) continue;
     const digitsFirst = /^(\d{3,})([a-z]+)$/.exec(w), lettersFirst = /^([a-z]+)(\d+)$/.exec(w);
-    if (digitsFirst) weak.push(rx(`${digitsFirst[1]}(?:\\s?${digitsFirst[2]})?`));
-    else if (lettersFirst) weak.push(rx(`${lettersFirst[1]}\\s?${lettersFirst[2]}`));
-    else if (/^\d{1,3}$/.test(w)) short.push([rx(`(?:el|la|al|del)\\s+${w}`), rx(w)]);
-    else if (w.length > 3) weak.push(rx(w));
+    if (digitsFirst) weak.push(name(`${digitsFirst[1]}(?:\\s?${digitsFirst[2]})?`));
+    else if (lettersFirst) weak.push(name(`${lettersFirst[1]}\\s?${lettersFirst[2]}`));
+    else if (/^\d{1,3}$/.test(w)) short.push([name(`${ARTICLE}\\s+${w}${NOT_DATE}`), rx(w)]);
+    else if (w.length > 3) weak.push(name(w));
   }
-  const cat = category ? rx(category) : null;
+  const cat = category ? name(category) : null;
 
   const result: Matcher = {
     score(t) {
@@ -100,14 +117,44 @@ function matcher(m: ReaderMachine): Matcher {
       const named = brand?.test(t) ?? false;
       return points + model + (named ? 2 : 0) + (model || named ? loose : 0) + (cat?.test(t) ? 1 : 0);
     },
+    name: new RegExp(`(^|[^a-z0-9])(?:${forms.join('|') || '(?!)'})(?![a-z0-9])`, 'g'),
   };
   matchers.set(m, result);
   return result;
 }
 
-/** Máquinas que nombra un texto: las de mayor puntaje. */
+interface Mention { from: number; to: number; ids: string[] }
+
+/** En qué partes de un texto se nombra cada máquina. Lo que va pegado, «el tractor John Deere 6155», es una sola mención. */
+function mentionsIn(t: string, machines: ReaderMachine[]): Mention[] {
+  const at = new Map<string, Mention>();
+  for (const m of machines) {
+    for (const g of t.matchAll(matcher(m).name)) {
+      const from = g.index + g[1]!.length, to = g.index + g[0].length, key = `${from}-${to}`, same = at.get(key);
+      if (same) same.ids.push(m.id); else at.set(key, { from, to, ids: [m.id] });
+    }
+  }
+  const out: Mention[] = [];
+  for (const x of [...at.values()].sort((a, b) => a.from - b.from || b.to - a.to)) {
+    const last = out.at(-1), common = last ? last.ids.filter((id) => x.ids.includes(id)) : [];
+    if (last && common.length && /^[\s.-]*$/.test(t.slice(last.to, x.from))) Object.assign(last, { to: Math.max(last.to, x.to), ids: common });
+    else if (last && x.from < last.to) Object.assign(last, { to: Math.max(last.to, x.to), ids: [...new Set([...last.ids, ...x.ids])] });
+    else out.push({ ...x });
+  }
+  for (const x of out) { // «Puma 185», «S 374»: el resto del modelo también es parte del nombre
+    const own = machines.filter((m) => x.ids.includes(m.id)).map(nameWords);
+    for (let w = /^[\s.-]*([a-z0-9]+)/.exec(t.slice(x.to)); w && own.some((n) => n.has(w![1]!)); w = /^[\s.-]*([a-z0-9]+)/.exec(t.slice(x.to))) x.to += w[0].length;
+  }
+  return out;
+}
+const apart = (a: Mention, b: Mention): boolean => !a.ids.some((id) => b.ids.includes(id));
+const twoMachines = (all: Mention[]): boolean => all.some((a, i) => all.slice(i + 1).some((b) => apart(a, b)));
+
+/** Máquinas que nombra un texto: las de mayor puntaje. Si nombra dos distintas, las dos: no se elige por la persona. */
 function mentioned(text: string, machines: ReaderMachine[]): string[] {
   const t = text.replace(/(^|[^a-z0-9])(\d{1,3})\.(\d{3})(?!\d)/g, '$1$2$3');
+  const all = mentionsIn(t, machines);
+  if (twoMachines(all)) return machines.filter((m) => all.some((x) => x.ids.includes(m.id))).map((m) => m.id);
   const scores = machines.map((m) => matcher(m).score(t)), best = Math.max(0, ...scores);
   return best ? machines.filter((_, i) => scores[i] === best).map((m) => m.id) : [];
 }
@@ -154,7 +201,7 @@ const nearReading = (v: number, m: ReaderMachine): boolean => m.hours > 0 && v >
 const PRICE = /\b(sali[oe]|costo|cuesta|pag(ue|amos|o)|gast(e|amos|o)|cobr(o|aron)|factura|total|importe)\s+(unos\s+|como\s+|de\s+|por\s+)?$/;
 const NOT_PRICE = /\b(service|de|del|los|las|cada|tiene|tenia|con|marca|modelo|numero|nro|codigo|serie|parte|tel|telefono|celular|hace|faltan?)[\s.:#]*$/;
 /** Detrás de una cifra sin unidad: si sigue otra palabra, cuenta otra cosa («20 mil hectáreas», «180 rollos»). */
-const ALONE = /^\s*(?:$|[,;:)]|(?:y|en|entre|por|para|mas|todo|total|al?|el|la|los|las|hoy|ayer|(?:de|con) (?:repuestos|mano de obra|materiales|flete|iva|todo))\b)/;
+const ALONE = /^\s*(?:$|[,;:)]|\d|(?:y|en|entre|por|para|mas|todo|total|al?|el|la|los|las|hoy|ayer|(?:de|con) (?:repuestos|mano de obra|materiales|flete|iva|todo))\b)/;
 
 const standsAlone = (after: string, names?: Set<string>): boolean => ALONE.test(after) || !!names?.has(/^\s*([a-z0-9]+)/.exec(after)?.[1] ?? '');
 
@@ -224,16 +271,20 @@ const FLUID = /\b(aceite|refrigerante|agua|hidraulico|adblue|liquido|grasa)\b/;
 const SUPPLY = /\b(caldo|producto|glifosato|herbicida|insecticida|fungicida|fertilizante|urea|semillas?|grano)\b/;
 const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|(hice|hicimos|hizo|hicieron) la (vtv|rto)|(le|se|les) (la |lo |las |los )?cambio|cambio (el|la|los|las)|cambio de (aceite|filtros?|correas?|cubiertas?|bateria|rejas|cuchillas)|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?)|(puse|pusimos|puso)(?! en ))\b/;
 const FAILURE = /\b(romp[a-z]*|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
-const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|pas(e|amos|o) a buscar|llegaron|hect?areas|has)\b/;
+const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|pas(e|amos|o) a buscar|llegaron|hect?areas|has|termin(e|o|amos|aron) (de |el |la |los |las )?(lotes?|campo|cuadro|potrero|siembra|cosecha|sembrar|cosechar|fumigar|pulverizar|arar))\b/;
 const BUYING = /\b(compr(e|o|amos|aron)|repuestos?|mano de obra|nuev[oa]s?)\b/;
 /** En una camioneta o un camión, «180 mil» pueden ser kilómetros. */
 const VEHICLE = /\b(camionetas?|camion(es)?|chatas?|pick ?up|hilux|ranger|amarok|km|kilometros?)\b/;
 /** «…y la cambié»: el arreglo de la falla que se acaba de contar. */
 const REPAIR = /^\s*(ya )?(la|lo|las|los|se la|se lo) |\b(arregl|repar|solucion)/;
 
+/** «Arreglé la pérdida» es el arreglo, no la falla; «la arreglé y sigue perdiendo», sí. */
+const FIXED = /\b(arregle|arreglamos|arreglaron|repare|reparamos|repararon|solucione|solucionamos|solucionaron|(arreglo|reparo|soluciono|tape|tapamos) (la|el|las|los) |(quedo|quedaron|esta|estan) (arreglad|reparad|solucionad)[oa]s?)\b/;
+const NOT_FIXED = /\b(no (la |lo |se |le |pud[a-z]* )*(arregl|repar|solucion)[a-z]*|sigue|siguen|igual|todavia|de nuevo|otra vez)\b/;
+
 function typeOf(t: string, a: Amounts): LogType | null {
   if (PENDING.test(t) || /^\s*(avisar|llamar|comprar|pedir|llevar|traer|mirar|revisar|ver|cambiar|arreglar|engrasar|hacer|buscar|encargar|reparar|limpiar|controlar)(l[eao]s?)?\b/.test(t)) return 'pend';
-  if (LEAK.test(t) || /\b(le (erre|erramos)|(me|nos) equivo[a-z]*)\b/.test(t)) return 'falla';
+  if ((LEAK.test(t) && !(FIXED.test(t) && !NOT_FIXED.test(t))) || /\b(le (erre|erramos)|(me|nos) equivo[a-z]*)\b/.test(t)) return 'falla';
   const mentionsPart = /\b(filtro|bomba|manguera|sensor|tapa|agua|consum|gast(a|ando)\b)/.test(t);
   const other = FLUID.test(t) || SUPPLY.test(t);
   if (!mentionsPart) {
@@ -311,6 +362,7 @@ const spokenDays = (t: string) => t.replace(/\bhace (un|una|dos|tres|cuatro|cinc
 function nameWords(m: ReaderMachine): Set<string> {
   const out = new Set<string>(['maquina', 'interno', ...(CATEGORY_WORDS[m.category] ?? [])]);
   for (const w of words(m.brand)) for (const x of [w, ...(BRAND_ALIAS[w] ?? '').split('|')]) if (x) out.add(x);
+  for (const [letters, a, b] of dotted(m.model)) for (const x of [`${a}${b}`, `${letters}${a}${b}`]) out.add(x);
   for (const w of words([m.model, m.internal_code, m.nickname].join(' '))) {
     if (LINKERS.has(w)) continue;
     out.add(w);
@@ -369,13 +421,15 @@ function titleOf(original: string, t: string, m: ReaderMachine | null, a: Amount
 const LOOSE = /(^|[^\w.,/-])(\d+(?:[.,]\d+)*)(?![\w/-])/g;
 /** Lo que puede ir delante de una cantidad sin unidad. «En el lote 12» no entra. */
 const LEADS = /(?:^|[,;:]|\b(?:gas ?oil|combustible|nafta|diesel|con|unos|como|otros|hizo|trabajo|tiene|marca|va|va por|carg[a-z]*|llen[a-z]*|ech[a-z]*|puse|pusimos|puso|pusieron|met[a-z]*|agreg[a-z]*))\s*$/;
+/** «7.90» en una CR 7.90, «6.155» en un 6155: es el modelo, no una cantidad. */
+const isName = (n: string, names: Set<string>): boolean => names.has(String(parseNumber(n))) || names.has(n.replace(/\D/g, ''));
 const lastWord = (before: string): string => /([a-z0-9]+)\s*$/.exec(before)?.[1] ?? '';
 
 /** La única cifra sin unidad de un fragmento: «200 al Puma», «el Massey 8». No cuentan el horómetro ni el número del modelo. */
 function loneFigure(t: string, rest: string, names: Set<string>, about: ReaderMachine[]): number | null {
   const found = [...rest.matchAll(LOOSE)]
-    .map((g) => ({ v: parseNumber(g[2]!), before: t.slice(0, g.index + g[1]!.length), after: t.slice(g.index + g[0].length) }))
-    .filter(({ v }) => !names.has(String(v)) && !about.some((m) => nearReading(v, m)));
+    .filter((g) => !isName(g[2]!, names) && !about.some((m) => nearReading(parseNumber(g[2]!), m)))
+    .map((g) => ({ v: parseNumber(g[2]!), before: t.slice(0, g.index + g[1]!.length), after: t.slice(g.index + g[0].length) }));
   const only = found.length === 1 ? found[0]! : null;
   return only && standsAlone(only.after, names) && (LEADS.test(only.before) || names.has(lastWord(only.before))) ? only.v : null;
 }
@@ -394,18 +448,21 @@ function looseReading(t: string, rest: string, m: ReaderMachine, strict: boolean
   for (const g of rest.matchAll(/(^|[^\w.,/-])(\d+(?:[.,]\d+)*)(?![\w/-])/g)) {
     const v = parseNumber(g[2]!), before = t.slice(0, g.index + g[1]!.length), after = t.slice(g.index + g[0].length);
     // «A las 6800» se toma aunque esté lejos de la última: si no es creíble, la app lo pregunta.
-    const explicit = v > 100 && /\b(a las|en las|va por|marca)\s+$/.test(before);
-    if (!(nearReading(v, m) || explicit) || own.has(String(v))) continue;
+    const explicit = v > 100 && /\b(a las|en las|va por|marca)\s+$/.test(before) && !/^\s*(mil|rpm|vueltas|revoluciones|km|kilometros|hect?areas|has)\b/.test(after);
+    if (!(nearReading(v, m) || explicit) || isName(g[2]!, own)) continue;
     if (!strict) return v;
-    const said = explicit || /(^|[,;])\s*$/.test(before) || own.has(lastWord(before))
+    const said = /(^|[,;])\s*$/.test(before) || own.has(lastWord(before))
       || /\b(con|hoy|ya|tiene|litros|lts|mil|pesos|lucas)\s+$/.test(before)
       || (v > 2000 && /\b(service|aceite|engrase|gas ?oil)\s+$/.test(before)); // «service 500» es cuál, no cuándo
-    if (said && /^\s*(?:$|[,;])/.test(after)) return v;
+    if (explicit || (said && /^\s*(?:$|[,;])/.test(after))) return v;
   }
   return null;
 }
 
 // ---------- La frase completa ----------
+
+type Span = [number, number];
+const CONNECTOR = /\s(?:y|e|pero|ademas|tambien|despues|luego)(?=\s)/g, CONNECTOR_NEXT = new RegExp(CONNECTOR.source), CONNECTOR_FIRST = /^\s*(?:y|e|pero|ademas|tambien|despues|luego)(?=\s)/;
 
 interface Group {
   from: number; to: number; type: LogType | null; ids: string[]; also: string[][]; a: Amounts; nameOnly: boolean;
@@ -415,7 +472,8 @@ interface Group {
 
 /** «…, 200 al Puma», «…y al Puma a las 6130»: lo mismo que a la máquina anterior, con sus propias cifras. */
 function repeats(prev: Group, t: string, a: Amounts, type: LogType | null, figure: number | null, machines: ReaderMachine[]): boolean {
-  if ((type && type !== 'horas') || !justNames(a.rest, machines)) return false;
+  // «Trabajó 10» suelto es «anduvo de diez»; después de «trabajó 8 horas», son horas.
+  if ((type && type !== 'horas' && !(type === 'nota' && prev.a.worked != null)) || !justNames(a.rest, machines)) return false;
   if (prev.type === 'comb' && figure != null && figure <= 3000) { a.liters = figure; return true; }
   if (prev.a.worked != null) {
     const h = figure ?? parseNumber(/(\d[\d.,]*)\s*(?:horas?|hrs?|hs?)(?![a-z0-9])/.exec(t)?.[1] ?? '');
@@ -432,12 +490,6 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
   if (flat.length !== original.length) original = flat;
   const p = spokenNumbers(flat); // antes de cortar: «treinta y cinco» es un solo número
 
-  // 1. Se corta en fragmentos: puntos, comas y conectores.
-  const cuts: [number, number][] = [], separator = /[.;\n!?]+(?=\s|$)|,(?=\s|$)|\s(?:y|e|pero|ademas|tambien|despues|luego)(?=\s)/g;
-  let start = 0;
-  for (let x = separator.exec(p); x; x = separator.exec(p)) { cuts.push([start, x.index]); start = x.index + x[0].length; }
-  cuts.push([start, p.length]);
-
   // Si se habla de gastar se decide con la frase entera: el monto suele quedar solo en su fragmento.
   const named = mentioned(amounts(p).rest, machines), known = named.length ? named : selected ? [selected] : machines.length === 1 ? [machines[0]!.id] : [];
   const about = known.length ? machines.filter((m) => known.includes(m.id)) : machines;
@@ -446,19 +498,61 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     spends: (MAINTENANCE.test(p) || BUYING.test(p) || FUEL.test(p)) && !PENDING.test(p) && !VEHICLE.test(p) && !(known.length && about.some((m) => m.category === 'Otra')),
   };
 
-  // 2. Los fragmentos que hablan de lo mismo se juntan en un hecho.
-  const groups: Group[] = [];
-  let g: Group | null = null;
-  for (const [from, to] of cuts) {
-    const t = p.slice(from, to);
-    if (!/[a-z0-9]/.test(t)) continue;
+  const look = (t: string) => {
     const a = amounts(t, ctx), ids = mentioned(a.rest, machines), mine = ids.length ? machines.filter((m) => ids.includes(m.id)) : about;
     const figure = loneFigure(t, a.rest, ctx.names, mine);
     let type = typeOf(t, a);
     // «Cargué 180 al 6155», «gasoil: 180»: son litros, aunque no lo diga.
     const fuel = type === 'comb' || (!type && (FUEL.test(t) || (guess(t, a) === 'comb' && mine.every(hasEngine))));
     if (fuel && a.liters == null && figure != null && figure >= 5 && figure <= 3000) { a.liters = figure; type = 'comb'; }
-    const empty = !type && a.cost == null, nameOnly = empty && onlyNames(t, machines);
+    return { a, ids, type, figure };
+  };
+
+  // 1. Se corta en fragmentos: por puntos y comas, después donde aparece otra máquina, y al final por conectores.
+  const pieces = ([from, to]: Span, separator: RegExp): Span[] => {
+    const out: Span[] = [];
+    let start = from;
+    for (const x of p.slice(from, to).matchAll(separator)) { out.push([start, from + x.index]); start = from + x.index + x[0].length; }
+    return [...out, [start, to]];
+  };
+  // El dictado no pone comas: «el Puma pierde aceite el Massey no arranca» son dos cosas. Se corta si las dos partes dicen algo.
+  const says = (t: string) => {
+    const { a, type, figure } = look(t);
+    return !!type || (justNames(a.rest, machines) && (figure != null || [...t.matchAll(LOOSE)].filter((x) => !isName(x[2]!, ctx.names)).length === 1));
+  };
+  const nextMachine = (t: string): number | null => {
+    const found = mentionsIn(amounts(t, ctx).rest, machines), article = (x: Mention) => new RegExp(`^${ARTICLE}\\b`).exec(t.slice(x.from))?.[0] ?? lastWord(t.slice(0, x.from));
+    for (const [k, b] of found.entries()) {
+      const a = found[k - 1];
+      if (!a || !apart(a, b)) continue;
+      const before = t.slice(0, b.from).replace(/(?:\b(?:a|al|de|del|en|el|la|los|las)\s+)+$/, '').length;
+      const joints = [...t.slice(a.to, before).matchAll(CONNECTOR)].map((x) => a.to + x.index), rest = CONNECTOR_NEXT.exec(t.slice(b.to));
+      const end = rest ? b.to + rest.index : t.length;
+      // El corte más cercano a la otra máquina que deje algo dicho de los dos lados.
+      for (const cut of [before, ...joints.reverse(), a.to]) if (cut >= a.to && says(t.slice(0, cut)) && says(t.slice(cut, end).replace(CONNECTOR_FIRST, ''))) return cut;
+      // «Engrasé el 6155 el Puma y el Massey»: una lista.
+      if (!t.slice(a.to, before).trim() && article(a) === article(b) && says(t.slice(0, a.to)) && onlyNames(t.slice(a.to).split(CONNECTOR)[0]!, machines)) return a.to;
+    }
+    return null;
+  };
+  const clauses = pieces([0, p.length], /[.;\n!?]+(?=\s|$)|,(?=\s|$)/g);
+  for (let k = 0; k < clauses.length; k++) {
+    const [from, to] = clauses[k]!, cut = nextMachine(p.slice(from, to));
+    if (cut != null) clauses.splice(k, 1, [from, from + cut], [from + cut, to]);
+  }
+  // «Cambié aceite y filtros al Puma»: si la oración nombra una sola máquina, vale también para lo que va antes del «y».
+  const cuts = clauses.flatMap((c) => {
+    const { rest } = amounts(p.slice(...c), ctx), whose = twoMachines(mentionsIn(rest, machines)) ? [] : mentioned(rest, machines);
+    return pieces(c, CONNECTOR).map(([from, to]) => ({ from, to, whose }));
+  });
+
+  // 2. Los fragmentos que hablan de lo mismo se juntan en un hecho.
+  const groups: Group[] = [];
+  let g: Group | null = null;
+  for (const { from, to, whose } of cuts) {
+    const t = p.slice(from, to);
+    if (!/[a-z0-9]/.test(t)) continue;
+    const { a, ids: own, type, figure } = look(t), ids = own.length ? own : whose, empty = !type && a.cost == null, nameOnly = empty && onlyNames(t, machines);
     const open = (use: string[], like?: Group) => { g = { from, to, type: like ? like.type : type, ids: use, also: [], a, nameOnly, like }; groups.push(g); };
     if (!g) { open(ids); continue; }
     const prev: Group = g;
@@ -527,7 +621,7 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     };
   }));
   const clear = original.length <= 160 && events.length > 0 && events.every((v) => v.machine_id && !v.doubt)
-    && (events.length === 1 || events.every((v) => v.type === 'horas' || v.type === 'comb'));
+    && (events.length === 1 || events.every((v) => v.type === 'horas' || (v.type === 'comb' && v.liters != null)));
   const when = events.length && events.every((v) => v.type !== 'pend') ? readWhen(original, now) : null;
   return { events, clear, when };
 }
