@@ -30,7 +30,7 @@ export function EventBlock({ e }: { e: LogEvent }) {
     const some = candidatesFor(e.title, view.machines), options = some.length ? view.machines.filter((m) => some.includes(m.id)) : view.machines;
     ask = (
       <div className="ask">
-        <p className="q">¿Qué máquina es?</p>
+        <p className="ask-q">¿Qué máquina es?</p>
         <div className="chips">{options.slice(0, 12).map((m) => <Chip key={m.id} onClick={() => set({ machine_id: m.id, ...(e.doubt ? { doubt: true } : {}) })}>{machineName(m)}</Chip>)}</div>
         {!options.length && <p className="mu">Primero cargá tus máquinas en «Máquinas».</p>}
       </div>
@@ -38,7 +38,7 @@ export function EventBlock({ e }: { e: LogEvent }) {
   } else if (e.doubt) {
     ask = (
       <div className="ask">
-        <p className="q">¿Qué fue?</p>
+        <p className="ask-q">¿Qué fue?</p>
         <div className="chips">{LOG_TYPES.map((t) => <Chip key={t} on={t === e.type} onClick={() => set({ type: t })}>{t === e.type ? `Sí, ${TYPE_LABEL[t].toLowerCase()}` : TYPE_LABEL[t]}</Chip>)}</div>
       </div>
     );
@@ -65,8 +65,8 @@ export function EventBlock({ e }: { e: LogEvent }) {
       )}
       {taskTitle && <p className="tied ok"><Icon name="check" />Cumple «{taskTitle}»{task?.dueHours != null && <>. El próximo, a las {hours(task.dueHours)}</>}{task?.dueHours == null && task?.dueDate && <>. El próximo, el {day(task.dueDate)}</>}</p>}
       {solved && <p className="tied ok"><Icon name="check" /><span>Resuelve «{solved.title}» <button type="button" className="inline" onClick={() => set({ resolves_id: null })}>No era eso</button></span></p>}
-      {maybe.task && <div className="ask"><p className="q">¿Con esto quedó hecho «{maybe.task.title}»?</p><div className="chips"><Chip onClick={() => set({ task_id: maybe.task!.id })}>Sí, quedó hecho</Chip></div></div>}
-      {maybe.issue && <div className="ask"><p className="q">¿Quedó {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'} «{maybe.issue.title}»?</p><div className="chips">
+      {maybe.task && <div className="ask"><p className="ask-q">¿Con esto quedó hecho «{maybe.task.title}»?</p><div className="chips"><Chip onClick={() => set({ task_id: maybe.task!.id })}>Sí, quedó hecho</Chip></div></div>}
+      {maybe.issue && <div className="ask"><p className="ask-q">¿Quedó {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'} «{maybe.issue.title}»?</p><div className="chips">
         <Chip onClick={() => set({ resolves_id: maybe.issue!.id, ...(e.type === 'nota' ? { type: 'mant' } : {}) })}>Sí, {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'}</Chip></div></div>}
       <div className="ev-a">
         <Button kind="soft" onClick={() => app.edit(e)}>Corregir</Button>

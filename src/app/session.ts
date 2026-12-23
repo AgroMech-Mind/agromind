@@ -3,6 +3,7 @@
  * Una vez que se entró, la app abre siempre con lo que hay en el teléfono, sin esperar a la red.
  */
 import type { User } from '@supabase/supabase-js';
+import { LocalDb } from '../data/db';
 import { Store } from '../data/store';
 import { remote, SESSION_KEY, supabase } from '../data/remote';
 import { Sync, type Interpretation } from '../data/sync';
@@ -20,8 +21,12 @@ export type Session =
 
 const PROFILE = 'agromind-perfil';
 export const AI_OFF = 'ia-hasta';
+/** Lo que quedó a medio escribir. */
+export const DRAFT = 'agromind-borrador';
 
 let state: Session = { step: 'cargando' };
+/** De quién es la cuenta abierta. Lo que llega tarde para otra persona se descarta. */
+let known: string | null = null;
 let leaving = false;
 /** Se abrió el enlace para elegir otra contraseña: hasta terminar, nada más cambia de pantalla. */
 let recovering = false;
@@ -36,6 +41,9 @@ const readProfile = (): Profile | null => { try { return JSON.parse(localStorage
 const hasSession = (): boolean => localStorage.getItem(SESSION_KEY) !== null;
 
 async function open(profile: Profile): Promise<void> {
+  if (known !== profile.userId) return; // la respuesta llegó cuando esa persona ya había salido
+  const before = readProfile();
+  if (before && before.userId !== profile.userId) localStorage.removeItem(DRAFT); // era de otra persona
   localStorage.setItem(PROFILE, JSON.stringify(profile));
   if (!profile.org) { set({ step: 'campo', profile }); return; }
   const org = profile.org;
@@ -46,6 +54,7 @@ async function open(profile: Profile): Promise<void> {
   }
   close();
   const store = await Store.open(`agromind-${profile.userId}-${org.id}`);
+  if (known !== profile.userId) { store.close(); await LocalDb.remove(store.name); return; }
   const sync = new Sync(store, remote(org.id), (entry, r) => interpreted(store, entry, r));
   set({ step: 'lista', profile: { ...profile, org }, store, sync });
   void sync.run();
@@ -62,7 +71,7 @@ async function interpreted(store: Store, entry: string, r: Interpretation): Prom
 /** Busca el establecimiento de la persona. */
 async function identify(user: User): Promise<void> {
   const { data, error } = await supabase.from('memberships').select('role, organizations(id, name, type)').eq('user_id', user.id);
-  if (recovering) return;
+  if (recovering || known !== user.id) return;
   if (error) {
     if (state.step !== 'lista') set({ step: 'sin-conexion', user });
     return;
@@ -72,7 +81,6 @@ async function identify(user: User): Promise<void> {
   await open({ userId: user.id, email: user.email ?? '', org: farm ? { id: farm.id, name: farm.name } : null, workshop: orgs.some((o) => o.type === 'workshop') });
 }
 
-let known: string | null = null;
 export async function start(): Promise<void> {
   const profile = readProfile();
   if (profile?.org && hasSession()) { known = profile.userId; await open(profile); }
@@ -82,8 +90,9 @@ export async function start(): Promise<void> {
       if (event === 'PASSWORD_RECOVERY') { recovering = true; close(); set({ step: 'clave-nueva' }); return; }
       if (recovering && event !== 'SIGNED_OUT') return;
       if (event === 'SIGNED_OUT') {
+        if (leaving) return; // signOut avisa cuando termina de borrar
         known = null;
-        if (leaving || state.step !== 'lista') { leaving = false; close(); set({ step: 'entrar' }); }
+        if (state.step !== 'lista') set({ step: 'entrar' });
         else void state.sync.run(); // venció la sesión: se sigue anotando y la app avisa que hay que volver a entrar
         return;
       }
@@ -105,9 +114,9 @@ export function askSignIn(): void { close(); set({ step: 'entrar', notice: 'Volv
 
 export async function createFarm(name: string): Promise<void> {
   if (state.step !== 'campo') return;
-  const { data, error } = await supabase.rpc('create_organization', { org_name: name, org_type: 'producer' });
+  const { profile } = state, { data, error } = await supabase.rpc('create_organization', { org_name: name, org_type: 'producer' });
   if (error) throw error;
-  await open({ ...state.profile, org: { id: data as string, name } });
+  await open({ ...profile, org: { id: data as string, name } });
 }
 
 export async function renameFarm(name: string): Promise<void> {
@@ -126,18 +135,19 @@ export async function finishRecovery(password: string): Promise<void> {
   await identify(data.user);
 }
 
-/** Sale y borra del teléfono los datos del establecimiento. */
+/** Sale y borra del teléfono todo lo de esa cuenta. La pantalla para entrar aparece recién cuando ya no queda nada. */
 export async function signOut(): Promise<void> {
   leaving = true;
   recovering = false;
+  known = null;
   const name = state.step === 'lista' ? state.store.name : null;
   const { error } = await supabase.auth.signOut({ scope: 'local' });
   if (error) console.warn(error.message);
   close();
-  localStorage.removeItem(PROFILE);
-  localStorage.removeItem(SESSION_KEY);
-  if (name) indexedDB.deleteDatabase(name);
-  known = null;
+  for (const key of [PROFILE, SESSION_KEY, DRAFT]) localStorage.removeItem(key);
+  // Si otra pestaña la está usando, el navegador la borra cuando esa pestaña la suelte: acá no se espera para siempre.
+  if (name) await Promise.race([LocalDb.remove(name).catch(console.warn), new Promise((ok) => setTimeout(ok, 2000))]);
+  leaving = false;
   set({ step: 'entrar' });
 }
 

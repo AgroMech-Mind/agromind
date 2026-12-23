@@ -10,6 +10,7 @@ test('si falta la máquina, se guarda igual y se completa con un toque', async (
   await anotar(page, 'no arranca');
   const t = page.getByRole('article').first();
   await expect(t.getByText('Falta la máquina')).toBeVisible();
+  await expect(t.getByText('¿Qué máquina es?')).toHaveCSS('border-top-width', '0px'); // una pregunta, no un campo para escribir
   await t.getByRole('button', { name: 'El Rojo' }).click();
   await expect(t.getByText('Falta la máquina')).toBeHidden();
   await alDia(page);

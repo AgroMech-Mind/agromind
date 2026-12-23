@@ -1,6 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { alDia, anotar, entrar, instalada, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
+
+/** Lo que queda en el teléfono después de salir: datos, sesión o algo a medio escribir. */
+const rastros = (page: Page) => page.evaluate(async () => [
+  ...(await indexedDB.databases()).map((d) => d.name).filter((n) => n !== 'agromind-compartido'), ...Object.keys(localStorage),
+]);
 
 test('con la contraseña mal, lo dice claro', async ({ page }) => {
   const c = await campo('El Ombú', { historia: false });
@@ -16,6 +21,7 @@ test('salir con cosas sin enviar avisa antes', async ({ page, context }) => {
   await entrar(page, c.email); await alDia(page); await instalada(page);
   await context.setOffline(true);
   await anotar(page, 'El Rojo no arranca');
+  await page.getByLabel('Contá qué pasó').fill('esto quedó a medio escribir');
   await ir(page, 'Más');
   await page.getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('dialog')).toContainText('todavía no');
@@ -23,8 +29,26 @@ test('salir con cosas sin enviar avisa antes', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Enviar y salir' }).click();
   await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
   expect((await c.db.from('events').select('id').eq('type', 'falla')).data).toHaveLength(1);
-  // En el teléfono no queda nada de esa cuenta.
-  expect((await page.evaluate(() => indexedDB.databases())).filter((d) => d.name?.includes(c.org))).toHaveLength(0);
+  expect(await rastros(page)).toEqual([]);
+});
+
+test('salir mientras se está cargando la cuenta no la vuelve a abrir', async ({ page }) => {
+  const c = await campo('El Ombú', { historia: false });
+  await entrar(page, c.email); await alDia(page);
+  let llega = () => {};
+  const tarde = new Promise<void>((ok) => { llega = ok; });
+  await page.route('**/rest/v1/memberships*', async (r) => { await tarde; await r.continue(); });
+  await page.reload();
+  await ir(page, 'Más');
+  await page.getByRole('button', { name: 'Salir' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Salir' }).click();
+  await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
+  const respuesta = page.waitForResponse('**/rest/v1/memberships*');
+  llega();
+  expect((await respuesta).status()).toBe(200);
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
+  expect(await rastros(page)).toEqual([]);
 });
 
 test('recuperar la contraseña por correo', async ({ page }) => {

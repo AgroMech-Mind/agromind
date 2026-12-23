@@ -3,6 +3,27 @@
   "app/index.html",
   "app/manifest.webmanifest",
   "app/sw.js",
+  "assets/app-DFSE2C04.css",
+  "assets/app-WWLJnZaF.js",
+  "assets/archivo-latin-wght-normal-E0tuGl4L.woff2",
+  "assets/atender-IdKyipUK.webp",
+  "assets/maquina-Ztg0mR_n.webp",
+  "assets/numeros-DzWe1_fd.webp",
+  "assets/sitio-CS9mCtdD.css",
+  "assets/sitio-DRFqci2f.js",
+  "assets/speech-A4RY7UIx.js",
+  "icono-180.png",
+  "icono-192.png",
+  "icono-512.png",
+  "icono-maskable-512.png",
+  "icono.svg",
+  "index.html",
+  "portada.jpg"
+ ],
+ "anterior": [
+  "app/index.html",
+  "app/manifest.webmanifest",
+  "app/sw.js",
   "assets/app-CQWiHbmM.css",
   "assets/app-CmP9l5jC.js",
   "assets/archivo-latin-wght-normal-E0tuGl4L.woff2",
@@ -19,6 +40,5 @@
   "icono.svg",
   "index.html",
   "portada.jpg"
- ],
- "anterior": []
+ ]
 }

@@ -10,10 +10,10 @@ import { Icon } from '../parts/icons';
 import { Button, Chip, Field, NumberInput, Section, Sheet, TypeIcon, typeText } from '../parts/kit';
 import { shrink, useObjectUrl } from '../photos';
 import { go, swap, useRoute } from '../router';
+import { DRAFT } from '../session';
 import { takeShared } from '../shared';
 import { canListen, listen, type Listening } from '../speech';
 
-const DRAFT = 'agromind-borrador';
 const MAX_PHOTOS = 6;
 
 function Thumb({ blob, onRemove }: { blob: Blob; onRemove: () => void }) {
