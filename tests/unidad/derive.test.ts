@@ -91,6 +91,11 @@ describe('números', () => {
   it('suma cada moneda por separado', () => {
     expect(totals([m], e, mes)[0]).toMatchObject({ cost: { USD: 100, ARS: 310000 }, liters: 200, failures: 1, maintenance: 3, hours: 80 });
   });
+  it('lo pendiente todavía no es un gasto', () => {
+    const bateria = evento(m, '2026-12-11', { type: 'pend', cost: 200000, currency: 'ARS' });
+    expect(totals([m], [...e, bateria], mes)[0]!.cost).toEqual({ USD: 100, ARS: 310000 });
+    expect(totals([m], [...e, bateria, evento(m, '2026-12-12', { type: 'mant', cost: 215000, currency: 'ARS', resolves_id: bateria.id })], mes)[0]!.cost.ARS).toBe(525000);
+  });
   it('sin horas de alta, cuenta desde la primera lectura', () => {
     const s = maquina({ base_hours: 0 });
     expect(workedHours(s, [evento(s, '2026-12-03', { reading: 4800 }), evento(s, '2026-12-10', { reading: 4860 })], mes)).toBe(60);

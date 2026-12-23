@@ -24,17 +24,23 @@ for (const [w, n] of [['dos', 2], ['tres', 3], ['cuatro', 4], ['seis', 6], ['och
   UNITS[`${w}cientos`] = UNITS[`${w}cientas`] = n * 100;
 }
 const NUMBER_WORD = `(?:${Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|')}|mil)`;
-const SPOKEN = new RegExp(`\\b${NUMBER_WORD}(?:\\s+(?:y\\s+)?${NUMBER_WORD})*(?=\\s+(?:de\\s+)?(?:horas?|hrs?|hs?|litros?|lts?|pesos|dolares|lucas|millones|gas ?oil)\\b)`, 'g');
+const UNIT_WORD = '(?:horas?|hrs?|hs?|litros?|lts?|pesos|dolares|lucas|millon(?:es)?|gas ?oil)';
+const SPOKEN = new RegExp(`\\b${NUMBER_WORD}(?:\\s+(?:y\\s+)?${NUMBER_WORD})*\\b(?=(\\s+(?:de\\s+)?${UNIT_WORD}\\b)?)`, 'g');
 
-/** «doscientos litros» → «200 litros». Solo si después viene una unidad; el resto del texto no cambia de lugar. */
+/** «doscientos litros» → «200 litros», «ciento ochenta mil» → «180000». El resto del texto no cambia de lugar. */
 export function spokenNumbers(t: string): string {
-  return t.replace(SPOKEN, (m) => {
+  return t.replace(SPOKEN, (m: string, unit?: string) => {
     let total = 0, part = 0;
     for (const w of m.split(/\s+/)) {
       if (w === 'y') continue;
       if (w === 'mil') { total += (part || 1) * 1000; part = 0; } else part += UNITS[w]!;
     }
+    // Sin una unidad detrás, los números chicos son palabras comunes: «una rueda y dos correas», «mil gracias».
+    if (!unit && (total + part < 20 || m.startsWith('mil'))) return m;
     const n = String(total + part);
     return n.length <= m.length ? n.padStart(m.length) : m;
-  });
+  })
+    // «un palo y medio» → «1,5 palo». «Un palo» a secas no: puede ser un palo.
+    .replace(/(\d+|\bun)\s+(millon(?:es)?|palos?)\s+y\s+medio\b/g, (m, n: string, unit: string) => `${n === 'un' ? 1 : n},5 ${unit}`.padEnd(m.length))
+    .replace(/\bmedio (millon|palo)\b/g, (m, unit: string) => `0,5 ${unit}`.padEnd(m.length));
 }

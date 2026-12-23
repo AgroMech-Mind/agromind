@@ -70,7 +70,7 @@ npx supabase functions deploy interpretar
 ## Configuración en Supabase
 
 - **Clave de Claude:** secreto `ANTHROPIC_API_KEY` en Edge Functions. Sin ella la app funciona igual, solo que no lee fotos ni frases dudosas.
-- **Opcionales:** `IA_MODELO` (por defecto `claude-opus-5-6`), `IA_TOPE_CAMPO` (60 lecturas por día y por campo) e `IA_TOPE_TOTAL` (300 por día entre todos). El uso queda en `private.ai_usage`.
+- **Opcionales:** `IA_MODELO` (el modelo; el de fábrica está al principio de `supabase/functions/interpretar/index.ts`), `IA_TOPE_CAMPO` (60 lecturas por día y por campo) e `IA_TOPE_TOTAL` (300 por día entre todos). El uso queda en `private.ai_usage`.
 - **Correos:** en Authentication → URL Configuration, la dirección de la app tiene que estar en *Site URL* y en *Redirect URLs* para que ande el cambio de contraseña.
 
 En el repositorio no hay secretos: la clave que figura en `src/data/config.ts` es la pública, y lo que protege los datos son los permisos de la base.

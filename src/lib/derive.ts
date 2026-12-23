@@ -130,6 +130,9 @@ export function workedHours(m: Machine, events: readonly LogEvent[], p: Period):
   return Math.max(0, round(machineHours(m, events, p.to) - start));
 }
 
+/** Lo que se gastó. El monto de algo pendiente es un presupuesto: cuenta recién cuando se hace. */
+export const spent = (e: Pick<LogEvent, 'type' | 'cost'>): number => (e.type === 'pend' ? 0 : Number(e.cost ?? 0));
+
 export function totals(machines: readonly Machine[], events: readonly LogEvent[], p: Period): MachineTotals[] {
   return machines.map((machine) => {
     const own = events.filter((e) => e.machine_id === machine.id && !e.voided_at);
@@ -137,7 +140,7 @@ export function totals(machines: readonly Machine[], events: readonly LogEvent[]
     for (const e of own) {
       const t = ms(e.occurred_at);
       if (t < p.from || t > p.to) continue;
-      if (e.cost) row.cost[e.currency] = round(row.cost[e.currency] + Number(e.cost));
+      row.cost[e.currency] = round(row.cost[e.currency] + spent(e));
       if (e.type === 'comb' && e.liters) row.liters = round(row.liters + Number(e.liters));
       if (e.type === 'falla') row.failures++;
       if (e.type === 'mant') row.maintenance++;

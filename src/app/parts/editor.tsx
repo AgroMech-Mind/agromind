@@ -1,7 +1,7 @@
 /** Ver y corregir un evento. */
 import { useState } from 'react';
 import { dateKey } from '../../lib/derive';
-import { dayTime, machineName, time } from '../../lib/format';
+import { dayTime, internal, machineName, time } from '../../lib/format';
 import { correct, voidEvent } from '../../lib/log';
 import { SEVERITY, TYPE_LABEL, type Currency, type LogEvent, type LogType } from '../../lib/types';
 import { useApp } from '../context';
@@ -63,7 +63,7 @@ export function EventEditor({ event, focus, onClose }: { event: LogEvent; focus?
           <Field label="Máquina">{(id) => (
             <select id={id} value={f.machine_id ?? ''} onChange={(e) => put({ machine_id: e.target.value || null, task_id: null, resolves_id: null })}>
               {!f.machine_id && <option value="">Elegí la máquina</option>}
-              {view.machines.map((m) => <option key={m.id} value={m.id}>{machineName(m)}{m.internal_code ? ` (${m.internal_code})` : ''}</option>)}
+              {view.machines.map((m) => <option key={m.id} value={m.id}>{machineName(m)}{internal(m) && ` (${internal(m)})`}</option>)}
               {view.archived.filter((m) => m.id === event.machine_id).map((m) => <option key={m.id} value={m.id}>{machineName(m)} (archivada)</option>)}
             </select>)}</Field>
           <div className="field"><span className="lab">Qué fue</span><div className="chips">{TYPES.map((t) => <Chip key={t} on={f.type === t} onClick={() => put({ type: t, severity: t === 'falla' ? f.severity ?? 1 : null })}>{TYPE_LABEL[t]}</Chip>)}</div></div>

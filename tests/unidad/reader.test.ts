@@ -73,11 +73,87 @@ const FRASES: [string, string | null, string[]][] = [
   ['cargué 50 mil de gasoil al T7', null, ['m2|comb|p50000']],
   ['cargué 200 litros de gasoil al T7 por $ 260.000', null, ['m2|comb|l200 p260000']],
   ['bomba nueva para el Puma u$s 1.250', null, ['m3|mant|u1250']],
+  // Varias máquinas en la misma frase
+  ['cargué 180 litros al 6155, 200 al Puma y 150 al T7', null, ['m1|comb|l180', 'm3|comb|l200', 'm2|comb|l150']],
+  ['gasoil: 180 al 6155, 200 al Puma', null, ['m1|comb|l180', 'm3|comb|l200']],
+  ['cargué gasoil al 6155 180 y al Puma 200', null, ['m1|comb|l180', 'm3|comb|l200']],
+  ['cargué cien litros en la pulverizadora y ciento veinte en el Puma', null, ['m6|comb|l100', 'm3|comb|l120']],
+  ['al 6155 le puse 180 litros y al Puma 200, 6130 horas', null, ['m1|comb|l180', 'm3|comb|h6130 l200']],
+  ['cargué 200 litros al 6155 y el Puma 6130', null, ['m1|comb|l200', 'm3|horas|h6130']],
+  ['cargué 180 litros al 6155, el Puma no arranca', null, ['m1|comb|l180', 'm3|falla|s3']],
+  ['el 6155 trabajó 8 horas, el Puma 10 y el T7 6', null, ['m1|horas|r8', 'm3|horas|r10', 'm2|horas|r6']],
+  ['el 6155 trabajó 8 horas y el Puma 10 horas', null, ['m1|horas|r8', 'm3|horas|r10']],
+  ['cambié aceite al 6155 a las 4830 y al Puma a las 6130', null, ['m1|mant|h4830', 'm3|mant|h6130']],
+  ['cambié filtros al 6155 180 mil y al Puma 200 mil', null, ['m1|mant|p180000', 'm3|mant|p200000']],
+  ['el 6155 pierde aceite y el Puma 6130', null, ['m1|falla|s2', 'm3|horas|h6130']],
+  // Una cifra sin unidad
+  ['el Puma tira 3 códigos', null, ['m3|falla|s2']],
+  ['cargué 180 al 6155', null, ['m1|comb|l180']],
+  ['gasoil 180', 'm3', ['m3|comb|l180']],
+  ['cargué gasoil en el lote 12 al Puma', null, ['m3|comb|']],
+  ['cargué 180 rollos con el Puma', null, ['m3|comb|']],
+  ['Puma 6800', null, ['m3|horas|h6800']],
+  ['Puma 200', null, ['m3|comb|l200']],
+  ['el Massey 8', null, ['m4|horas|r8']],
+  ['service al Puma a las 6800', null, ['m3|mant|h6800']],
+  // La plata, dicha a secas
+  ['cambié filtros 180 mil al 6155', null, ['m1|mant|p180000']],
+  ['Cambié los filtros del Puma, 180 mil', null, ['m3|mant|p180000']],
+  ['Cambié los filtros del Puma 180.000', null, ['m3|mant|p180000']],
+  ['cambié los filtros del Puma ciento ochenta mil', null, ['m3|mant|p180000']],
+  ['Le cambié la batería al Puma, 187.450', null, ['m3|mant|p187450']],
+  ['El Puma, cambié aceite a las 6130 horas, 95 mil', null, ['m3|mant|h6130 p95000']],
+  ['service de 500 horas al Massey, 180 mil los filtros y 90 mil la mano de obra', null, ['m4|mant|p270000']],
+  ['cargué gasoil al T7 80 mil', null, ['m2|comb|p80000']],
+  ['Le cambié una lámpara al Puma, me salió 15.000', null, ['m3|mant|p15000']],
+  ['me cobraron 45000 por emparchar la rueda del 6155', null, ['m1|mant|p45000']],
+  ['cambié filtros 180 mil Puma', null, ['m3|mant|p180000']],
+  ['cambié filtros 180k al 6155', null, ['m1|mant|p180000']],
+  ['cambié la bomba del Puma, total 180 mil', null, ['m3|mant|p180000']],
+  ['service del Puma, un gasto de 180 mil', null, ['m3|mant|p180000']],
+  ['cargué 200 litros al Puma a $1.450 el litro', null, ['m3|comb|l200 p290000']],
+  ['cargué 200 litros al Puma a 1.450 el litro', null, ['m3|comb|l200 p290000']],
+  ['le puse 4 cubiertas al Massey a 850 mil cada una, total 3.400.000', null, ['m4|mant|p3400000']],
+  // …y lo que parece plata y no es, o no es el total
+  ['le puse 4 cubiertas al Massey a 850 mil cada una', null, ['m4|mant|']],
+  ['le puse 4 cubiertas al Massey a 850 lucas cada una', null, ['m4|mant|']],
+  ['le puse 4 cubiertas al Massey, $850.000 c/u', null, ['m4|mant|']],
+  ['Cambié el aceite del 6155 a las 20 mil', null, ['m1|mant|']],
+  ['cambié el rodamiento 30210 del 6155', null, ['m1|mant|']],
+  ['cambié el filtro 84587430 del Puma', null, ['m3|mant|']],
+  ['cambié la bomba del Puma, número 45000', null, ['m3|mant|']],
+  // Las horas, sin decir «horas»
+  ['cambié aceite al Puma, 6.130', null, ['m3|mant|h6130']],
+  ['Service hecho al New Holland a las 5320', null, ['m2|mant|h5320']],
+  ['service de 250 horas al Puma 6130', null, ['m3|mant|h6130']],
+  ['El Puma pierde aceite, 6135', null, ['m3|falla|h6135 s2']],
+  ['cambié aceite 6130', 'm3', ['m3|mant|h6130']],
+  ['service 6130', 'm3', ['m3|mant|h6130']],
+  ['cargué 200 litros 6130', 'm3', ['m3|comb|h6130 l200']],
+  ['cambié filtros al Puma 180 mil, 6130', null, ['m3|mant|h6130 p180000']],
+  ['le cambié la manguera a la pulverizadora, 22/12/2026', null, ['m6|mant|']], // una fecha, no 2026 horas
+  ['cambié el pico de la pulverizadora el 22-12-2026', null, ['m6|mant|']],
+  ['cambié el rodamiento 6205 del Puma', null, ['m3|mant|']],
+  ['cambié el rodamiento 6205', 'm3', ['m3|mant|']],
+  ['cambié rodamientos 6205 y 6305 al Puma', null, ['m3|mant|']],
+  ['Hay que hacerle el service al Puma a las 6250', null, ['m3|pend|']],
+  ['Fertilicé 20 mil hectáreas con el 6155 y cambié el filtro', null, ['m1|nota|', 'm1|mant|']],
+  ['Hay que cambiarle la batería al Puma, 200 mil', null, ['m3|pend|']],
+  // Millones
+  ['compré dos cubiertas nuevas para el Massey, 1 millón y medio', null, ['m4|nota|p1500000']],
+  ['le hicimos el embrague al 6713, un palo y medio', null, ['m4|mant|p1500000']],
+  ['le hicimos el embrague al 6713, dos millones trescientos mil', null, ['m4|mant|p2300000']],
+  ['arreglé el motor del Case, me salió un millón doscientos mil pesos', null, ['m3|mant|p1200000']],
+  ['reparé la bomba del T7, medio palo', null, ['m2|mant|p500000']],
+  ['saqué un palo que trababa la sembradora', null, ['m5|mant|']], // no es un millón
   // Números dichos en palabras
   ['cargué doscientos litros al T7', null, ['m2|comb|l200']],
   ['el 6155 tiene cuatro mil ochocientas treinta horas', null, ['m1|horas|h4830']],
   ['le metí trescientos de gasoil al Massey', null, ['m4|comb|l300']],
   ['trabajó ocho horas el Puma', null, ['m3|horas|r8']],
+  ['cargué treinta y cinco litros al T7', null, ['m2|comb|l35']],
+  ['el Puma tiene seis mil ciento cuarenta y dos horas', null, ['m3|horas|h6142']],
+  ['le cambié la batería al Puma, noventa y cinco mil', null, ['m3|mant|p95000']],
 ];
 
 describe('frases', () => {
@@ -102,6 +178,46 @@ describe('frases', () => {
     expect(v('Le reapreté las tuercas al Massey')).toEqual(['mant', true]);
     expect(v('El 6155 pierde aceite')).toEqual(['falla', false]);
     expect(v('Anda perfecto el John Deere')).toEqual(['nota', false]);
+  });
+
+  it('en una camioneta, «180 mil» pueden ser kilómetros', () => {
+    const hilux: ReaderMachine = { id: 'm7', category: 'Otra', brand: 'Toyota', model: 'Hilux', internal_code: '-', hours: 0, nickname: 'la blanca' };
+    expect(resumen('le cambié la correa a la Hilux, 180 mil', null, [...flota, hilux])).toEqual(['m7|mant|']);
+    expect(resumen('cambié la correa a la blanca, 180 mil', null, [...flota, hilux])).toEqual(['m7|mant|']);
+    expect(resumen('cambié la correa, 180 mil', 'm7', [...flota, hilux])).toEqual(['m7|mant|']);
+    expect(resumen('le cambié la correa a la Hilux, me salió 180 mil', null, [...flota, hilux])).toEqual(['m7|mant|p180000']);
+  });
+
+  it('el número del modelo no es una lectura', () => {
+    const jd: ReaderMachine = { id: 'm9', category: 'Tractor', brand: 'John Deere', model: '5090E', internal_code: null, hours: 4900, nickname: null };
+    expect(resumen('el 5090 pierde aceite', null, [jd])).toEqual(['m9|falla|s2']);
+    expect(resumen('5090 4950', null, [jd])).toEqual(['m9|horas|h4950']);
+    expect(resumen('le cambié el aceite al 5090', null, [jd])).toEqual(['m9|mant|']);
+  });
+
+  it('pasadas las 20.000 horas, el horómetro no es un precio', () => {
+    const deutz: ReaderMachine = { id: 'm10', category: 'Tractor', brand: 'Deutz', model: 'AX 120', internal_code: null, hours: 21300, nickname: null };
+    const con = [...flota, deutz];
+    expect(resumen('cambié aceite al Deutz, 21.450', null, con)).toEqual(['m10|mant|h21450']);
+    expect(resumen('cambié aceite al Deutz, 180 mil', null, con)).toEqual(['m10|mant|p180000']);
+    expect(resumen('cambié aceite al Deutz, me salió 21.400', null, con)).toEqual(['m10|mant|p21400']);
+    expect(resumen('cambié aceite al Deutz, $ 21.400', null, con)).toEqual(['m10|mant|p21400']);
+    expect(resumen('cambié aceite al Puma, 21.450', null, con)).toEqual(['m3|mant|p21450']);
+  });
+
+  it('una máquina que todavía no tiene horas', () => {
+    const nueva: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 374', internal_code: '-', hours: 0, nickname: null };
+    expect(resumen('valtra 2350', null, [...flota, nueva])).toEqual(['m8|horas|h2350']);
+    expect(resumen('Valtra S 374 2350', null, [nueva])).toEqual(['m8|horas|h2350']);
+    expect(resumen('cambié aceite a la valtra a las 2350', null, [...flota, nueva])).toEqual(['m8|mant|h2350']);
+    expect(readPhrase('valtra 2350', [nueva]).events[0]!.doubt).toBe(false);
+    expect(readPhrase('valtra 200', [nueva]).events[0]).toMatchObject({ type: 'horas', doubt: true });
+  });
+
+  it('un interno «-» no confunde a nadie', () => {
+    const valtra: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 374', internal_code: '-', hours: 0, nickname: null };
+    expect(resumen('El Puma no arranca - revisar batería', null, [...flota, valtra])).toEqual(['m3|falla|s3']);
+    expect(resumen('la valtra pierde aceite', null, [...flota, valtra])).toEqual(['m8|falla|s2']);
   });
 
   it('sin máquinas cargadas no explota', () => {
@@ -174,6 +290,7 @@ describe('texto', () => {
     expect(spokenNumbers(t).replace(/\s+/g, ' ')).toBe('puse 35 litros y 1200 pesos');
     expect(spokenNumbers(t)).toHaveLength(t.length);
     expect(spokenNumbers('una rueda y dos correas')).toBe('una rueda y dos correas');
+    expect(['ciento ochenta mil', 'cuarenta mil quinientos', 'mil gracias', 'dos millones'].map((x) => spokenNumbers(x).trim())).toEqual(['180000', '40500', 'mil gracias', '2 millones']);
   });
 });
 
@@ -186,6 +303,17 @@ describe('el título', () => {
     ['Se rompió la manguera del Puma', 'Se rompió la manguera'],
     ['6155 4830 hs cambio de aceite', 'Cambio de aceite'],
     ['Le cambié la batería al Puma, me salió 180 mil pesos', 'Le cambié la batería'],
+    ['Cambié los filtros del Puma, 180 mil', 'Cambié los filtros'],
+    ['Cambié los filtros del Puma, me salió 180.000', 'Cambié los filtros'],
+    ['Le cambié la batería al Puma, noventa y cinco mil', 'Le cambié la batería'],
+    ['Arreglamos la dirección del Puma en 250 mil', 'Arreglamos la dirección'],
+    ['Cambié la bomba del Puma, total 180 mil', 'Cambié la bomba'],
+    ['Doscientos litros de gasoil al Puma', 'Doscientos litros de gasoil'],
+    ['Le puse al Puma treinta y cinco litros y mil doscientos pesos', 'Le puse al Puma treinta y cinco litros'],
+    ['Seis mil ciento treinta horas, cambié aceite al Puma', 'Cambié aceite'],
+    ['Arranqué el día con el Puma en 6130', 'Arranqué el día'],
+    ['Service del Puma, un gasto de 180 mil', 'Service del Puma'],
+    ['Service hecho al Puma a las 6130', 'Service hecho'],
     // Lo que hace falta para entenderlo se queda.
     ['El motor del Puma se recalienta', 'El motor del Puma se recalienta'],
     ['No arranca hace 3 horas', 'No arranca hace 3 horas'],
@@ -195,5 +323,11 @@ describe('el título', () => {
   ];
   it.each(casos)('%s', (frase, titulo) => {
     expect(readPhrase(frase, flota, flota[0]!.id).events[0]!.title).toBe(titulo);
+  });
+
+  it('lo que se repite en otra máquina', () => {
+    const titulos = (f: string) => readPhrase(f, flota).events.map((e) => e.title);
+    expect(titulos('cargué 180 litros al 6155, 200 al Puma')).toEqual(['Cargué 180 litros', 'Carga de gasoil']);
+    expect(titulos('cambié aceite al 6155 a las 4830 y al Puma a las 6130')).toEqual(['Cambié aceite', 'Cambié aceite']);
   });
 });

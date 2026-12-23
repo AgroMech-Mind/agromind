@@ -11,17 +11,19 @@ export const liters = (n: number): string => `${N1.format(n)}\u00a0L`;
 export const money = (n: number, c: Currency): string => `${c === 'USD' ? 'US$' : '$'}\u00a0${(n % 1 ? N2 : N0).format(n)}`;
 export const plural = (n: number, one: string, many = `${one}s`): string => `${N0.format(n)} ${n === 1 ? one : many}`;
 
+/** El interno, si es uno de verdad: muchos ponen «-» para no dejarlo vacío. */
+export const internal = (m: Pick<Machine, 'internal_code'>): string => (/[\p{L}\d]/u.test(m.internal_code ?? '') ? m.internal_code! : '');
 /** Nombre corto: el apodo, o marca y modelo. */
 export function machineName(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 'category' | 'internal_code'>): string {
   if (m.nickname) return m.nickname;
-  return [m.brand, m.model].filter(Boolean).join(' ') || [m.category, m.internal_code].filter(Boolean).join(' ');
+  return [m.brand, m.model].filter(Boolean).join(' ') || [m.category, internal(m)].filter(Boolean).join(' ');
 }
 /** «al Rojo», «a John Deere 6155M». */
 export const toMachine = (m: Parameters<typeof machineName>[0]): string => `a ${machineName(m)}`.replace(/^a el /i, 'al ');
 /** Lo que completa al nombre: si hay apodo, marca y modelo; si no, la categoría. Más el interno. */
 export function machineDetail(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 'category' | 'internal_code'>): string {
   const model = [m.brand, m.model].filter(Boolean).join(' ');
-  return [m.nickname && model ? model : model ? m.category : '', m.internal_code].filter(Boolean).join(' · ');
+  return [m.nickname && model ? model : model ? m.category : '', internal(m)].filter(Boolean).join(' · ');
 }
 
 const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];

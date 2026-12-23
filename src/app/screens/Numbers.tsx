@@ -1,7 +1,7 @@
 /** Números: cuánto se gasta, en qué máquina y cuánto rinde cada litro. */
 import { useMemo, useState } from 'react';
 import { download, historyCsv } from '../../lib/csv';
-import { dateKey, totals } from '../../lib/derive';
+import { dateKey, spent, totals } from '../../lib/derive';
 import { hours, liters, machineName, money, number } from '../../lib/format';
 import type { Currency } from '../../lib/types';
 import { useApp } from '../context';
@@ -32,7 +32,7 @@ export function NumbersScreen() {
     if (days !== null && days < 60) return [];
     // Solo meses enteros (más el actual), y no más de doce: un mes cortado parecería barato.
     const map = new Map<string, number>(), out: Mark[] = [], end = new Date(to), begin = new Date(from);
-    for (const e of view.events) if (e.cost && e.currency === currency) { const k = dateKey(new Date(e.occurred_at)).slice(0, 7); map.set(k, (map.get(k) ?? 0) + Number(e.cost)); }
+    for (const e of view.events) if (spent(e) && e.currency === currency) { const k = dateKey(new Date(e.occurred_at)).slice(0, 7); map.set(k, (map.get(k) ?? 0) + spent(e)); }
     const first = new Date(begin.getFullYear(), begin.getMonth() + (days === null ? 0 : 1), 1), oldest = new Date(end.getFullYear(), end.getMonth() - 11, 1);
     for (const d = first > oldest ? first : oldest; +d <= to; d.setMonth(d.getMonth() + 1)) {
       const k = dateKey(d).slice(0, 7);

@@ -52,6 +52,18 @@ test('varias cosas en una frase', async ({ page }) => {
   expect(e.map((x) => [x.machine_id, x.type])).toEqual(expect.arrayContaining([[c.deere.id, 'mant'], [c.rojo.id, 'comb']]));
 });
 
+test('en el apuro: varias máquinas y la plata sin decir «pesos»', async ({ page }) => {
+  await anotar(page, 'cargué 180 litros al 6155, 200 al Rojo');
+  const t = page.getByRole('article').first();
+  for (const litros of ['180 L', '200 L']) await expect(t.getByText(litros, { exact: true })).toBeVisible();
+  await anotar(page, 'cambié filtros al 6155 180 mil');
+  await expect(page.getByRole('article').first().getByText('$ 180.000')).toBeVisible();
+  await alDia(page);
+  const e = (await guardados()).map((x) => [x.machine_id, x.type, Number(x.liters), Number(x.cost), x.doubt]);
+  expect(e).toHaveLength(3);
+  expect(e).toEqual(expect.arrayContaining([[c.deere.id, 'comb', 180, 0, false], [c.rojo.id, 'comb', 200, 0, false], [c.deere.id, 'mant', 0, 180000, false]]));
+});
+
 test('dos toques: la máquina y lo que pasó', async ({ page }) => {
   await page.getByRole('group', { name: 'Elegí la máquina' }).getByRole('button', { name: 'New Holland CR 7.90' }).click();
   await page.getByRole('button', { name: 'Levanta temperatura' }).click();
