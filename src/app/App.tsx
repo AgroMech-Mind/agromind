@@ -21,13 +21,18 @@ import { applyUpdate, useUpdate } from './update';
 
 export function App() {
   const s = useSyncExternalStore(session.subscribe, session.current);
+  if (s.step === 'lista') return <Farm key={s.store.name} profile={s.profile} store={s.store} sync={s.sync} />;
+  return <><Door s={s} /><Toasts list={[]} /></>;
+}
+
+/** Lo que se ve antes de entrar al campo. */
+function Door({ s }: { s: Exclude<ReturnType<typeof session.current>, { step: 'lista' }> }) {
   switch (s.step) {
     case 'cargando': return <Splash />;
     case 'entrar': return <AuthScreen notice={s.notice} />;
     case 'clave-nueva': return <NewPasswordScreen />;
     case 'sin-conexion': return <Splash><Empty icon="offline" title="No hay conexión"><p>La primera vez hace falta señal para traer tus datos. Después la app anda sin señal.</p><Button onClick={retry}>Probar de nuevo</Button></Empty></Splash>;
     case 'campo': return <FarmScreen profile={s.profile} />;
-    case 'lista': return <Farm key={s.store.name} profile={s.profile} store={s.store} sync={s.sync} />;
   }
 }
 
@@ -48,7 +53,7 @@ function useNow(): Date {
 
 function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync'>) {
   const data = useSyncExternalStore(store.subscribe, store.snapshot), status = useSyncExternalStore(sync.subscribe, sync.current);
-  const now = useNow(), route = useRoute(), update = useUpdate();
+  const now = useNow(), route = useRoute();
   // Con cada cambio se mira la hora de nuevo: lo recién anotado no puede quedar en el futuro.
   const view = useMemo(() => buildView(data, new Date()), [data, now]);
   const [toasts, setToasts] = useState<(Toast & { id: number })[]>([]);
@@ -119,7 +124,7 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
           </Safe>
         </main>
         {editing && <EventEditor key={editing.event.id} event={data.events.get(editing.event.id) ?? editing.event} focus={editing.focus} onClose={() => setEditing(null)} />}
-        <Toasts list={toasts} update={update} />
+        <Toasts list={toasts} />
       </div>
     </AppContext>
   );
@@ -132,7 +137,8 @@ function Status({ status, view: waiting, failed, onRetry }: { status: SyncState;
   return <span className="status mu" role="status"><Icon name={waiting ? 'refresh' : 'cloud'} size={18} />{waiting ? 'Enviando' : 'Al día'}</span>;
 }
 
-function Toasts({ list, update }: { list: (Toast & { id: number })[]; update?: boolean }) {
+function Toasts({ list }: { list: (Toast & { id: number })[] }) {
+  const update = useUpdate();
   return (
     <div className="toasts" role="status">
       {update && <div className="toast"><span>Hay una versión nueva</span><button type="button" onClick={applyUpdate}>Actualizar</button></div>}

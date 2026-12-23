@@ -36,6 +36,8 @@ jobs:
       - run: npm ci
       # La función «interpretar» habla con tests/claude-falso.mjs, no con Claude.
       - run: cp tests/ia.env supabase/functions/.env
+      # Linux reparte estos puertos entre las conexiones que salen: si no se reservan, a veces la base encuentra el suyo ocupado.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - run: npx supabase start -x studio,imgproxy,logflare,vector,realtime,postgres-meta,supavisor
       - run: npx playwright install --with-deps chromium
       - run: npm run test:base

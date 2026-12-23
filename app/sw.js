@@ -1,5 +1,5 @@
 /* Abre la app sin señal y recibe lo que se comparte desde otras apps. Los datos no pasan por acá: los maneja la app. */
-const VERSION = "9cfeb7abdc40", FILES = ["./","./manifest.webmanifest","../icono.svg","../icono-192.png","../assets/app-B3IkfUcn.js","../assets/app-DFSE2C04.css","../assets/archivo-latin-wght-normal-E0tuGl4L.woff2","../assets/speech-gKK4rgwR.js"];
+const VERSION = "1504322ceff7", FILES = ["./","./manifest.webmanifest","../icono.svg","../icono-192.png","../assets/app-B-7UIovN.css","../assets/app-DWYbFSYp.js","../assets/archivo-latin-wght-normal-E0tuGl4L.woff2","../assets/speech-gKK4rgwR.js"];
 const CACHE = `agromind-${VERSION}`, HOME = new URL('./', self.location).href;
 
 self.addEventListener('install', (e) => {

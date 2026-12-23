@@ -134,6 +134,8 @@ ol { margin: 6px 0 18px; padding-left: 22px; } ol li + li { margin-top: 6px; }
 @media (min-width: 640px) { .sheet { margin: auto; border-radius: 18px; } }
 .toasts { position: fixed; inset: auto 12px calc(76px + env(safe-area-inset-bottom)); z-index: 20; display: grid; justify-items: center; gap: 8px; pointer-events: none; } .toast { display: flex; align-items: center; gap: 4px; max-width: 520px; padding: 4px 6px 4px 16px; min-height: 52px; border-radius: 12px; background: #17211F; color: #F5F6F2; box-shadow: var(--shadow); pointer-events: auto; line-height: 1.25; border: 1px solid #33423c; } .toast span { flex: 1; padding: 8px 8px 8px 0; } .toast.er { background: #7d2322; } .toast button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: #B7D94B; font-weight: 700; white-space: nowrap; }
 @media (min-width: 900px) { .toasts { left: 236px; bottom: 24px; } }
+/* Antes de entrar no hay menú que esquivar, y el aviso ocupa su lugar al final: en un teléfono chico no deja nada tapado. */
+.door ~ .toasts { position: sticky; inset: auto; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 0 12px; }
 
 /* Entrada */
 .door { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); } .door-in { width: 100%; max-width: 420px; display: grid; gap: 14px; } .door-in.wide { max-width: 560px; } .door-in.center { justify-items: center; text-align: center; } .door form { display: grid; } .door form .btn { margin-top: 18px; } .door form .note { margin-top: 14px; }
