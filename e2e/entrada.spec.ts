@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { caja, CLAVE, mirar } from './ayuda';
+import { alDia, anotar, caja, CLAVE, entrar, ir, mirar } from './ayuda';
 import { campo } from './datos';
 
 const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -64,10 +64,15 @@ async function conCuenta(page: Page, memberships: (r: Route) => Promise<void>) {
   const c = await campo('El Ombú', { historia: false });
   await page.route('**/rest/v1/memberships*', memberships);
   await page.goto('/app/');
-  await page.getByLabel('Correo').fill(c.email);
+  await llenar(page, c.email);
+  return c;
+}
+async function llenar(page: Page, email: string) {
+  await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(CLAVE);
   await boton(page, 'Entrar').click();
 }
+const noContesta = () => new Promise<void>(() => {});
 
 test('con poca señal, al entrar se ve que está trabajando', async ({ page }) => {
   let llega = () => {};
@@ -90,6 +95,44 @@ test('la primera vez sin señal lo dice, y sigue cuando vuelve', async ({ page }
   await expect(page.getByRole('heading', { name: 'No hay conexión' })).toBeHidden();
   await avisa();
   sinSenal = false;
+  await boton(page, 'Probar de nuevo').click();
+  await expect(caja(page)).toBeVisible();
+});
+
+test('si venció la sesión, al volver a entrar el campo abre sin esperar a la red y lo anotado se envía', async ({ page }) => {
+  const c = await campo('El Ombú', { historia: false });
+  await entrar(page, c.email); await alDia(page);
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.endsWith('-auth-token'))!;
+    localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!) as object, expires_at: 1, refresh_token: 'ya-no-sirve' }));
+  });
+  await page.reload();
+  await anotar(page, 'El Rojo no arranca');
+  await boton(page, 'Volvé a entrar').click();
+  await expect(page.getByText('No se perdió nada')).toBeVisible();
+  await page.route('**/rest/v1/memberships*', noContesta);
+  await llenar(page, c.email);
+  await expect(caja(page)).toBeVisible();
+  await alDia(page);
+  expect((await c.db.from('events').select('id').eq('type', 'falla')).data).toHaveLength(1);
+});
+
+test('si se sale desde otra pestaña mientras acá está abriendo, se puede volver a entrar', async ({ page, context }) => {
+  const otra = await context.newPage();
+  await otra.goto('/app/');
+  await conCuenta(page, noContesta);
+  await expect(boton(page, 'Abriendo tu campo…')).toBeDisabled();
+  await ir(otra, 'Más');
+  await boton(otra, 'Salir').click();
+  await otra.getByRole('dialog').getByRole('button', { name: 'Salir' }).click();
+  await expect(boton(page, 'Entrar')).toBeEnabled();
+});
+
+test('si el teléfono no deja abrir lo guardado, lo dice y se puede probar de nuevo', async ({ page }) => {
+  await page.addInitScript(() => { if (!sessionStorage.getItem('anda')) IDBFactory.prototype.open = () => { throw new DOMException('Connection to Indexed Database server lost', 'UnknownError'); }; });
+  await conCuenta(page, (r) => r.continue());
+  await expect(page.getByRole('heading', { name: 'No se pudo abrir lo guardado' })).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('anda', 'sí'));
   await boton(page, 'Probar de nuevo').click();
   await expect(caja(page)).toBeVisible();
 });

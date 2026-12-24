@@ -1,9 +1,9 @@
 /** Entrar o crear la cuenta. */
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../../data/remote';
 import { Gate } from '../parts/gate';
 import { Button, Field } from '../parts/kit';
-import { explain, finishRecovery, signOut, type Notice } from '../session';
+import { explain, finishRecovery, session, signOut, type Notice } from '../session';
 
 type Mode = 'entrar' | 'crear' | 'olvide';
 const here = (): string => `${location.origin}${location.pathname}`;
@@ -21,6 +21,8 @@ export function AuthScreen({ notice }: { notice?: Notice }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [busy, setBusy] = useState('');
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const change = (m: Mode) => { setMode(m); setMessage(null); };
+  // Si la sesión cambia y sigue esta pantalla (se salió desde otra pestaña), el botón vuelve a andar.
+  useEffect(() => session.subscribe(() => setBusy('')), []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();

@@ -17,6 +17,7 @@ export type Session =
   | { step: 'entrar'; notice?: Notice }
   | { step: 'clave-nueva' }
   | { step: 'sin-conexion'; user: User }
+  | { step: 'sin-memoria' }
   | { step: 'campo'; profile: Profile }
   | { step: 'lista'; profile: Profile & { org: { id: string; name: string } }; store: Store; sync: Sync };
 
@@ -42,7 +43,11 @@ function set(s: Session): void { state = s; for (const fn of listeners) fn(); }
 const readProfile = (): Profile | null => { try { return JSON.parse(localStorage.getItem(PROFILE) ?? 'null') as Profile | null; } catch { return null; } };
 const hasSession = (): boolean => localStorage.getItem(SESSION_KEY) !== null;
 
-async function open(profile: Profile): Promise<void> {
+let opening = Promise.resolve();
+/** De a una por vez: si dos avisos llegan juntos, el segundo ya la encuentra abierta. */
+function open(profile: Profile): Promise<void> { return (opening = opening.catch(() => {}).then(() => openFarm(profile))); }
+
+async function openFarm(profile: Profile): Promise<void> {
   if (known !== profile.userId) return; // la respuesta llegó cuando esa persona ya había salido
   const before = readProfile();
   if (before && before.userId !== profile.userId) localStorage.removeItem(DRAFT); // era de otra persona
@@ -55,7 +60,13 @@ async function open(profile: Profile): Promise<void> {
     return;
   }
   close();
-  const store = await Store.open(`agromind-${profile.userId}-${org.id}`);
+  let store: Store;
+  try { store = await Store.open(`agromind-${profile.userId}-${org.id}`); } catch (e) {
+    // El teléfono no deja abrir lo guardado (sin espacio, o el navegador perdió la conexión con su memoria).
+    console.error(e);
+    if (known === profile.userId) set({ step: 'sin-memoria' });
+    return;
+  }
   if (known !== profile.userId) { store.close(); await LocalDb.remove(store.name); return; }
   const sync = new Sync(store, remote(org.id), (entry, r) => interpreted(store, entry, r));
   set({ step: 'lista', profile: { ...profile, org }, store, sync });
@@ -70,12 +81,14 @@ async function interpreted(store: Store, entry: string, r: Interpretation): Prom
   if (r.reason !== 'unclear') await store.setMeta(AI_OFF, Date.now() + (r.reason === 'off' ? 6 : 2) * 36e5);
 }
 
-/** Busca el establecimiento de la persona. */
+/** Busca el establecimiento de la persona. Quien vuelve a entrar ya lo tiene en el teléfono: abre sin esperar a la red, y después se actualiza. */
 async function identify(user: User): Promise<void> {
+  const saved = readProfile();
+  if (state.step !== 'lista' && saved?.org && saved.userId === user.id) await open(saved);
   const { data, error } = await supabase.from('memberships').select('role, organizations(id, name, type)').eq('user_id', user.id).abortSignal(limit(12_000));
   if (recovering || known !== user.id) return;
   if (error) {
-    if (state.step !== 'lista') set({ step: 'sin-conexion', user });
+    if (state.step !== 'lista' && state.step !== 'sin-memoria') set({ step: 'sin-conexion', user });
     return;
   }
   const orgs = (data as unknown as { organizations: { id: string; name: string; type: string } | null }[]).map((m) => m.organizations).filter((o) => o !== null);

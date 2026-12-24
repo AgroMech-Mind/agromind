@@ -33,6 +33,7 @@ function Door({ s }: { s: Exclude<ReturnType<typeof session.current>, { step: 'l
     case 'entrar': return <AuthScreen notice={s.notice} />;
     case 'clave-nueva': return <NewPasswordScreen />;
     case 'sin-conexion': return <Stuck title="No hay conexión" action="Probar de nuevo" onAction={retry}>La primera vez hace falta señal para traer tus datos. Después la app anda sin señal.</Stuck>;
+    case 'sin-memoria': return <Stuck title="No se pudo abrir lo guardado" action="Probar de nuevo" onAction={() => location.reload()}>Este teléfono no deja abrir los datos de la app. Si sigue igual, cerrala, fijate que quede espacio libre y volvé a abrirla. Lo que ya se envió está en tu cuenta.</Stuck>;
     case 'campo': return <FarmScreen profile={s.profile} />;
   }
 }
