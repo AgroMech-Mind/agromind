@@ -112,12 +112,9 @@ export function machineState(machineId: string, issues: readonly LogEvent[], tas
 // ---------- Números ----------
 
 export interface Period { from: number; to: number }
-export interface MachineTotals {
+export interface Sums { cost: Record<Currency, number>; liters: number; failures: number; maintenance: number }
+export interface MachineTotals extends Sums {
   machine: Machine;
-  cost: Record<Currency, number>;
-  liters: number;
-  failures: number;
-  maintenance: number;
   /** Horas trabajadas en el período. */
   hours: number;
 }
@@ -135,18 +132,21 @@ export function workedHours(m: Machine, events: readonly LogEvent[], p: Period):
 /** Lo que se gastó. El monto de algo pendiente es un presupuesto: cuenta recién cuando se hace. */
 export const spent = (e: Pick<LogEvent, 'type' | 'cost'>): number => (e.type === 'pend' ? 0 : Number(e.cost ?? 0));
 
-export function totals(machines: readonly Machine[], events: readonly LogEvent[], p: Period): MachineTotals[] {
-  return machines.map((machine) => {
-    const own = events.filter((e) => e.machine_id === machine.id && !e.voided_at);
-    const row: MachineTotals = { machine, cost: { USD: 0, ARS: 0 }, liters: 0, failures: 0, maintenance: 0, hours: workedHours(machine, own, p) };
-    for (const e of own) {
-      const t = ms(e.occurred_at);
-      if (t < p.from || t > p.to) continue;
-      row.cost[e.currency] = round(row.cost[e.currency] + spent(e));
-      if (e.type === 'comb' && e.liters) row.liters = round(row.liters + Number(e.liters));
-      if (e.type === 'falla') row.failures++;
-      if (e.type === 'mant') row.maintenance++;
-    }
-    return row;
-  });
+/** Lo que suman los registros de un período, tengan máquina o todavía no. */
+export function sums(events: readonly LogEvent[], p: Period): Sums {
+  const sum: Sums = { cost: { USD: 0, ARS: 0 }, liters: 0, failures: 0, maintenance: 0 };
+  for (const e of events) {
+    const t = ms(e.occurred_at);
+    if (e.voided_at || t < p.from || t > p.to) continue;
+    sum.cost[e.currency] = round(sum.cost[e.currency] + spent(e));
+    if (e.type === 'comb' && e.liters) sum.liters = round(sum.liters + Number(e.liters));
+    if (e.type === 'falla') sum.failures++;
+    if (e.type === 'mant') sum.maintenance++;
+  }
+  return sum;
 }
+
+export const totals = (machines: readonly Machine[], events: readonly LogEvent[], p: Period): MachineTotals[] => machines.map((machine) => {
+  const own = events.filter((e) => e.machine_id === machine.id && !e.voided_at);
+  return { machine, ...sums(own, p), hours: workedHours(machine, own, p) };
+});

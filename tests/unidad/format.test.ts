@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { taskStatus } from '../../src/lib/derive';
-import { day, dueText, machineDetail, machineName } from '../../src/lib/format';
+import { day, dueText, machineDetail, machineName, money } from '../../src/lib/format';
 import { evento, maquina, plan } from './hechos';
 
 it('un interno de relleno no se muestra', () => {
@@ -8,6 +8,10 @@ it('un interno de relleno no se muestra', () => {
   expect([machineName(m), machineDetail(m)]).toEqual(['Valtra S 374', 'Tractor']);
   expect(machineDetail({ ...m, internal_code: 'TR-01' })).toBe('Tractor · TR-01');
   expect(machineName({ ...m, brand: '', model: '', internal_code: '—' })).toBe('Tractor');
+});
+
+it('los centavos van solo si los hay, y siempre los dos', () => {
+  expect([money(380000, 'ARS'), money(4380.5, 'USD'), money(1.19, 'USD'), money(0, 'ARS'), money(99.999, 'USD')].map((s) => s.replace(/\u00a0/g, ' '))).toEqual(['$ 380.000', 'US$ 4.380,50', 'US$ 1,19', '$ 0', 'US$ 100']);
 });
 
 it('la fecha lleva el año sólo si es otro y queda lejos', () => {

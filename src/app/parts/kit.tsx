@@ -91,6 +91,9 @@ export function Amounts({ e }: { e: LogEvent }) {
   return list.length ? <span className={`amounts ${e.reading_ok ? '' : 'off'}`}>{list.join(' · ')}</span> : null;
 }
 
+/** Datos en renglones, sin recuadros: no queda ninguno colgado cuando no entran todos en el ancho. */
+export const Facts = ({ list }: { list: [label: string, ...values: string[]][] }) => <dl className="facts">{list.map(([k, ...v]) => <div key={k}><dt>{k}</dt>{v.map((x) => <dd key={x}>{x}</dd>)}</div>)}</dl>;
+
 export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return <div className="empty"><Icon name={icon} size={34} /><h3>{title}</h3>{children && <div>{children}</div>}</div>;
 }

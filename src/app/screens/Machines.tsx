@@ -8,6 +8,7 @@ import { CATEGORIES, WITHOUT_METER, type Machine } from '../../lib/types';
 import { useApp } from '../context';
 import { Icon } from '../parts/icons';
 import { Badge, Button, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
+import { MachineIcon, MachineTile } from '../parts/machine';
 import { go, swap, useRoute } from '../router';
 import { BRAND_NAMES } from '../../lib/fleet';
 
@@ -44,16 +45,19 @@ function MachineCard({ m }: { m: Machine }) {
   const due = view.tasks.filter((t) => t.task.machine_id === m.id && t.state !== 'al-dia').length;
   return (
     <a href={`#/maquinas/${m.id}`} className="card mac">
-      <span className="mac-h"><b>{machineName(m)}</b>{!m.archived && <Badge tone={tone}>{label}</Badge>}</span>
-      <small>{machineDetail(m)}</small>
-      <span className="mac-f">{(h > 0 || !WITHOUT_METER.has(m.category)) && <b>{h > 0 ? hours(h) : 'Sin horas'}</b>}
-        {failures > 0 && <span>{plural(failures, 'falla')}</span>}{todo > 0 && <span>{plural(todo, 'pendiente')}</span>}{due > 0 && <span>{plural(due, 'mantenimiento')}</span>}</span>
+      <MachineTile m={m} tone={m.archived ? 'ok' : tone} />
+      <span className="mac-t">
+        <b>{machineName(m)}</b>
+        <small>{[machineDetail(m), h > 0 ? hours(h) : WITHOUT_METER.has(m.category) ? '' : 'Sin horas'].filter(Boolean).join(' · ')}</small>
+        {!m.archived && <span className="mac-f"><Badge tone={tone}>{label}</Badge>
+          <small>{[failures && plural(failures, 'falla'), todo && plural(todo, 'pendiente'), due && plural(due, 'mantenimiento')].filter(Boolean).join(' · ')}</small></span>}
+      </span>
     </a>
   );
 }
 
 export function FleetPreview({ list }: { list: NewMachine[] }) {
-  return <ul className="fleet">{list.map((m, i) => <li key={i}><Icon name="check" /><span><b>{machineName({ ...m, internal_code: m.internal_code })}</b><small>{[m.nickname && [m.brand, m.model].filter(Boolean).join(' '), m.category, m.year, m.internal_code, m.base_hours ? hours(m.base_hours) : null].filter(Boolean).join(' · ')}</small></span></li>)}</ul>;
+  return <ul className="fleet">{list.map((m, i) => <li key={i}><MachineIcon category={m.category} /><span><b>{machineName({ ...m, internal_code: m.internal_code })}</b><small>{[m.nickname && [m.brand, m.model].filter(Boolean).join(' '), m.category, m.year, m.internal_code, m.base_hours ? hours(m.base_hours) : null].filter(Boolean).join(' · ')}</small></span></li>)}</ul>;
 }
 
 export const FLEET_EXAMPLE = 'John Deere 6155M 2019, 4820 horas\nCosechadora New Holland CR 7.90, 3100 horas\nTolva Cestari';
@@ -87,7 +91,7 @@ type Fields = Pick<Machine, 'category' | 'brand' | 'model' | 'year' | 'nickname'
 export function MachineFields({ m, onChange }: { m: Fields; onChange: (x: Partial<Fields>) => void }) {
   return (
     <>
-      <Field label="Qué es">{(id) => <select id={id} value={m.category} onChange={(e) => onChange({ category: e.target.value })}>{[...new Set([...CATEGORIES, m.category])].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+      <Field label="Qué es">{(id) => <span className="pick"><MachineIcon category={m.category} /><select id={id} value={m.category} onChange={(e) => onChange({ category: e.target.value })}>{[...new Set([...CATEGORIES, m.category])].map((c) => <option key={c}>{c}</option>)}</select></span>}</Field>
       <div className="two">
         <Field label="Marca">{(id) => <><input id={id} list="marcas" maxLength={80} autoComplete="off" value={m.brand} onChange={(e) => onChange({ brand: e.target.value })} /><datalist id="marcas">{BRAND_NAMES.map((b) => <option key={b} value={b} />)}</datalist></>}</Field>
         <Field label="Modelo">{(id) => <input id={id} maxLength={80} autoComplete="off" value={m.model} onChange={(e) => onChange({ model: e.target.value })} />}</Field>

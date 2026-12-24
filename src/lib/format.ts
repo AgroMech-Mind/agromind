@@ -4,11 +4,13 @@ import { dateKey, type TaskStatus } from './derive';
 const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 const N1 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
 const N2 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const CENTS = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const number = (n: number, decimals: 0 | 1 | 2 = 1): string => (decimals === 0 ? N0 : decimals === 1 ? N1 : N2).format(n);
 export const hours = (n: number): string => `${N1.format(n)}\u00a0h`;
 export const liters = (n: number): string => `${N1.format(n)}\u00a0L`;
-export const money = (n: number, c: Currency): string => `${c === 'USD' ? 'US$' : '$'}\u00a0${(n % 1 ? N2 : N0).format(n)}`;
+/** Con centavos solo si los tiene, y siempre los dos: «US$ 4.380,50». */
+export const money = (n: number, c: Currency): string => `${c === 'USD' ? 'US$' : '$'}\u00a0${(Math.round(n * 100) % 100 ? CENTS : N0).format(n)}`;
 export const plural = (n: number, one: string, many = `${one}s`): string => `${N0.format(n)} ${n === 1 ? one : many}`;
 
 /** El interno, si es uno de verdad: muchos ponen «-» para no dejarlo vacío. */

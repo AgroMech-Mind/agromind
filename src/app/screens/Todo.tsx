@@ -8,6 +8,7 @@ import { useApp } from '../context';
 import { EventBlock } from '../parts/event';
 import type { IconName } from '../parts/icons';
 import { Badge, Button, Empty, Section, typeTone, useOnce } from '../parts/kit';
+import { MachineIcon } from '../parts/machine';
 import { go } from '../router';
 
 /** Cierra algo y deja a mano agregar el costo o deshacer. */
@@ -35,7 +36,7 @@ function Item({ title, machine, badge, note, onOpen, action, onDone }: ItemProps
     <article className="card item">
       <button type="button" className="item-t" aria-describedby={id} onClick={onOpen}><b>{title}</b></button>
       <p className="item-m" id={id}>
-        {machine && <span>{machineName(machine)}</span>}
+        {machine && <span className="item-w"><MachineIcon category={machine.category} />{machineName(machine)}</span>}
         <small>{badge && <Badge tone={badge.tone} icon={badge.icon}>{badge.text}</Badge>}{note && <span>{note}</span>}</small>
       </p>
       <Button kind="soft" icon="check" aria-label={`${action}: ${title}`} onClick={onDone}>{action}</Button>

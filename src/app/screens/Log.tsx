@@ -8,6 +8,7 @@ import { EntryCard, EventBlock, Timeline } from '../parts/event';
 import { MoneyInput, useCurrency } from '../parts/editor';
 import { Icon } from '../parts/icons';
 import { Button, Chip, Field, NumberInput, Section, Sheet, TypeIcon, typeText, useOnce } from '../parts/kit';
+import { MachineChip } from '../parts/machine';
 import { shrink, useObjectUrl } from '../photos';
 import { go, swap, useRoute } from '../router';
 import { DRAFT } from '../session';
@@ -147,7 +148,7 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
         <div className="card"><h2>Primero, tus máquinas</h2><p className="mu">Cargalas una sola vez y después alcanza con nombrarlas al hablar.</p><p><Button icon="plus" onClick={() => go('maquinas?agregar=1')}>Agregar máquinas</Button></p></div>
       ) : (
         <Section title="Con dos toques">
-          <div className="chips scroll" role="group" aria-label="Elegí la máquina">{view.machines.map((m) => <Chip key={m.id} on={m.id === machine} onClick={() => setPicked(m.id === machine ? null : m.id)}>{machineName(m)}</Chip>)}</div>
+          <div className="chips scroll" role="group" aria-label="Elegí la máquina">{view.machines.map((m) => <MachineChip key={m.id} m={m} on={m.id === machine} onClick={() => setPicked(m.id === machine ? null : m.id)} />)}</div>
           {chosen && (
             <div className="quick">
               {shortcuts(view, chosen).map((s) => <button type="button" key={s.type + s.label} className={`q ${s.task ? 'due' : ''}`} onClick={() => void shortcut(s, chosen)}><TypeIcon e={{ type: s.type, severity: s.severity ?? 1 }} />{s.label}</button>)}

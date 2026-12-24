@@ -7,6 +7,7 @@ import { usePhoto } from '../photos';
 import { sendIssue } from '../share';
 import { Icon } from './icons';
 import { Amounts, Badge, Button, Chip, TypeIcon, typeText, typeTone } from './kit';
+import { MachineChip } from './machine';
 
 export const LOG_TYPES: LogType[] = ['falla', 'mant', 'comb', 'pend', 'nota'];
 
@@ -31,7 +32,7 @@ export function EventBlock({ e }: { e: LogEvent }) {
     ask = (
       <div className="ask">
         <p className="ask-q">¿Qué máquina es?</p>
-        <div className="chips">{options.slice(0, 12).map((m) => <Chip key={m.id} onClick={() => set({ machine_id: m.id, ...(e.doubt ? { doubt: true } : {}) })}>{machineName(m)}</Chip>)}</div>
+        <div className="chips">{options.slice(0, 12).map((m) => <MachineChip key={m.id} m={m} onClick={() => set({ machine_id: m.id, ...(e.doubt ? { doubt: true } : {}) })} />)}</div>
         {!options.length && <p className="mu">Primero cargá tus máquinas en «Máquinas».</p>}
       </div>
     );

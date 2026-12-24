@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyUse, machineHours, machineState, openIssues, plausibleReading, taskStatus, totals, workedHours } from '../../src/lib/derive';
+import { dailyUse, machineHours, machineState, openIssues, plausibleReading, sums, taskStatus, totals, workedHours } from '../../src/lib/derive';
 import { evento, maquina, plan } from './hechos';
 
 const ahora = new Date('2026-12-22T15:00:00.000Z');
@@ -104,6 +104,12 @@ describe('números', () => {
     const bateria = evento(m, '2026-12-11', { type: 'pend', cost: 200000, currency: 'ARS' });
     expect(totals([m], [...e, bateria], mes)[0]!.cost).toEqual({ USD: 100, ARS: 310000 });
     expect(totals([m], [...e, bateria, evento(m, '2026-12-12', { type: 'mant', cost: 215000, currency: 'ARS', resolves_id: bateria.id })], mes)[0]!.cost.ARS).toBe(525000);
+  });
+  it('lo que todavía no tiene máquina también se gastó', () => {
+    const tanque = evento(m, '2026-12-09', { machine_id: null, type: 'comb', liters: 5000, cost: 6500000, currency: 'ARS' }), todo = [...e, tanque], [propio] = totals([m], todo, mes);
+    expect(sums(todo, mes)).toEqual({ cost: { USD: 100, ARS: 6810000 }, liters: 5200, failures: 1, maintenance: 3 });
+    expect(propio!.cost.ARS + sums([tanque], mes).cost.ARS).toBe(6810000);
+    expect(sums(todo, { from: 0, to: mes.from })).toMatchObject({ cost: { USD: 0, ARS: 0 }, liters: 0 });
   });
   it('sin horas de alta, cuenta desde la primera lectura', () => {
     const s = maquina({ base_hours: 0 });

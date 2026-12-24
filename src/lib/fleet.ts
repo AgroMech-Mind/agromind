@@ -63,6 +63,13 @@ export function readMachine(line: string): NewMachine | null {
   rest = rest.replace(/["“«]([^"”»]{2,40})["”»]/, (_, n: string) => { nickname = n.trim(); return ' '; });
   const said = /[,;(]?\s*\b(?:le decimos|alias|apodo|apodad[oa]|la llamamos|lo llamamos)\s+([^,;)]{2,40})\)?/i.exec(rest);
   if (said) { nickname = said[1]!.trim(); rest = rest.replace(said[0], ' '); }
+  // «El Rojo, tractor Case Puma 185»: lo que va entre el artículo y la marca, el tipo o un número es cómo le dicen.
+  const article = /^(?:el|la|los|las)\s+/i.exec(rest);
+  if (article && !nickname) {
+    const p = plain(rest), known = [...CATEGORY.map((c) => c[0]), ...BRANDS.map((b) => b[1])].map((re) => re.exec(p)?.index ?? p.length);
+    const end = Math.min(p.length, p.search(/[,;:()–]|\s-|\s\S*\d|$/), ...known);
+    if (p.length === rest.length && end > article[0].length) { nickname = capitalize(rest.slice(0, end).trim()).slice(0, 60); rest = rest.slice(end); }
+  }
 
   const h = take(/(?:^|[^\w.,])(\d+(?:[.,]\d+)*)\s*(?:horas?|hrs?|hs?)(?![a-z0-9])/) ?? take(/\b(?:horometro|horas?)\s*:?\s*(\d+(?:[.,]\d+)*)/);
   const base_hours = h ? parseNumber(h[1]!) : 0;

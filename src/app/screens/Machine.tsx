@@ -9,7 +9,8 @@ import { TYPE_LABEL, WITHOUT_METER, type EventType, type Machine, type Task } fr
 import { useApp } from '../context';
 import { Timeline } from '../parts/event';
 import { Icon } from '../parts/icons';
-import { Badge, Button, Chip, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
+import { Badge, Button, Chip, Empty, Facts, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
+import { MachineTile } from '../parts/machine';
 import { go } from '../router';
 import { MachineFields, STATE } from './Machines';
 import { IssueCard, TaskCard } from './Todo';
@@ -30,25 +31,30 @@ export function MachineScreen({ id }: { id: string }) {
   if (!m || !year) return <Empty icon="tractor" title="Esa máquina no está"><Button onClick={() => go('maquinas')}>Ver todas</Button></Empty>;
   const h = view.hours.get(id) ?? 0, use = view.use.get(id), [tone, label] = STATE[view.state.get(id) ?? 'operativa'];
   const issues = view.issues.filter((i) => i.machine_id === id), tasks = view.tasks.filter((x) => x.task.machine_id === id);
-  const facts = [
-    year.cost.ARS > 0 && ['Gastado en 12 meses', money(year.cost.ARS, 'ARS')], year.cost.USD > 0 && ['Gastado en 12 meses', money(year.cost.USD, 'USD')],
-    year.liters > 0 && ['Gasoil en 12 meses', liters(year.liters)], year.liters > 0 && year.hours >= 10 && ['Consumo aproximado', `${number(year.liters / year.hours)}\u00a0L/h`],
-  ].filter((x): x is [string, string] => Boolean(x));
+  const spending = (['ARS', 'USD'] as const).filter((c) => year.cost[c] > 0).map((c) => money(year.cost[c], c)), facts: [string, ...string[]][] = [];
+  if (spending.length) facts.push(['Gastado en 12 meses', ...spending]);
+  if (year.liters > 0) facts.push(['Gasoil en 12 meses', liters(year.liters)]);
+  if (year.liters > 0 && year.hours >= 10) facts.push(['Consumo', `${number(year.liters / year.hours)}\u00a0L/h`]);
 
   return (
     <>
       <a href="#/maquinas" className="crumb"><Icon name="back" size={18} />Máquinas</a>
-      <header className="head"><div><h1>{machineName(m)}</h1><p className="mu">{[machineDetail(m), m.year].filter(Boolean).join(' · ')}</p></div><Badge tone={m.archived ? 'mu' : tone}>{m.archived ? 'Archivada' : label}</Badge></header>
+      <header className="who">
+        <MachineTile m={m} tone={m.archived ? 'ok' : tone} />
+        <div><h1>{machineName(m)}</h1><p><span className="mu">{[machineDetail(m), m.year].filter(Boolean).join(' · ')}</span><Badge tone={m.archived ? 'mu' : tone}>{m.archived ? 'Archivada' : label}</Badge></p></div>
+      </header>
       <div className="card hero night">
-        <button type="button" className="hero-h" onClick={() => setSheet('horas')} disabled={m.archived}>
-          <b>{h > 0 ? hours(h) : WITHOUT_METER.has(m.category) ? 'Sin horómetro' : 'Sin horas cargadas'}</b>
-          <small>{use ? `Unas ${number(use)} horas por día en los últimos meses` : m.archived ? '' : h > 0 ? 'Tocá para actualizar' : 'Tocá para cargarlas'}</small>
-        </button>
-        {!m.archived && <Button icon="mic" onClick={() => go(`?maquina=${id}`)}>Registrar</Button>}
+        <div className="hero-r">
+          <button type="button" className={h > 0 ? 'hero-h' : 'hero-h none'} onClick={() => setSheet('horas')} disabled={m.archived}>
+            <b>{h > 0 ? hours(h) : WITHOUT_METER.has(m.category) ? 'Sin horómetro' : 'Sin horas cargadas'}{!m.archived && <Icon name="edit" />}</b>
+            <small>{use ? `Unas ${number(use)} horas por día` : m.archived ? '' : h > 0 ? 'Tocá para actualizarlas' : 'Tocá para cargar horas'}</small>
+          </button>
+          {!m.archived && <Button icon="mic" onClick={() => go(`?maquina=${id}`)}>Registrar</Button>}
+        </div>
+        {facts.length > 0 && <Facts list={facts} />}
       </div>
-      {facts.length > 0 && <dl className="facts">{facts.map(([k, x]) => <div key={k + x}><dt>{k}</dt><dd>{x}</dd></div>)}</dl>}
       {issues.length > 0 && <Section title="Abierto" count={issues.length}>{issues.map((e) => <IssueCard key={e.id} e={e} showMachine={false} />)}</Section>}
-      {!m.archived && <Section title="Mantenimiento programado" action={<Button kind="link" icon="plus" onClick={() => setSheet({ plan: null })}>Programar</Button>}>
+      {!m.archived && <Section title="Mantenimiento" action={<Button kind="link" icon="plus" onClick={() => setSheet({ plan: null })}>Programar</Button>}>
         {tasks.map((x) => <TaskCard key={x.task.id} t={x} showMachine={false} onEdit={() => setSheet({ plan: x.task })} />)}
         {!tasks.length && <p className="mu">Programá el service y te aviso cuando se acerque, por horas o por fecha.</p>}
       </Section>}

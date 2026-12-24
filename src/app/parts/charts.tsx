@@ -1,19 +1,23 @@
 /** Dos gráficos de una sola serie: barras por máquina y columnas por mes. */
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { Button } from './kit';
 
-export interface Mark { key: string; label: string; value: number; detail?: string }
+export interface Mark { key: string; label: string; value: number; icon?: ReactNode }
 
-/** Barras de mayor a menor, con el valor al final de cada una. */
-export function Bars({ title, marks, format, onPick }: { title: string; marks: Mark[]; format: (n: number) => string; onPick?: (key: string) => void }) {
-  const id = useId(), max = Math.max(...marks.map((m) => m.value));
+const FEW = 8;
+
+/** Barras de mayor a menor, con el valor al final de cada una. Si son muchas, primero las que más pesan. */
+export function Bars({ title, marks, format, onPick }: { title: string; marks: Mark[]; format: (n: number) => string; onPick: (key: string) => void }) {
+  const id = useId(), max = Math.max(...marks.map((m) => m.value)), [open, setOpen] = useState(false);
   return (
     <figure className="card chart" aria-labelledby={id}>
       <figcaption id={id}>{title}</figcaption>
-      <ul className="bars">{marks.map((m) => (
-        <li key={m.key}><button type="button" onClick={() => onPick?.(m.key)}>
-          <span className="bars-n">{m.label}</span>
+      <ul className="bars">{(open ? marks : marks.slice(0, FEW)).map((m) => (
+        <li key={m.key}><button type="button" onClick={() => onPick(m.key)}>
+          {m.icon}<span className="bars-n">{m.label}</span>
           <span className="bars-b"><i style={{ width: `${Math.max(1, (m.value / max) * 100)}%` }} /><b>{format(m.value)}</b></span>
         </button></li>))}</ul>
+      {marks.length > FEW && <Button kind="link" onClick={() => setOpen(!open)}>{open ? 'Ver menos' : `Ver las ${marks.length}`}</Button>}
     </figure>
   );
 }
@@ -33,7 +37,7 @@ export function Columns({ title, marks, format, compact }: { title: string; mark
       <figcaption id={id}>{title}</figcaption>
       <div className="cols" onPointerLeave={() => setOn(null)}>
         <div className="cols-y" aria-hidden="true">{[max, max / 2, 0].map((n) => <span key={n}>{compact(n)}</span>)}</div>
-        <div className="cols-p">
+        <div className={marks.length > 6 ? 'cols-p many' : 'cols-p'}>
           {marks.map((m, i) => (
             <button type="button" key={m.key} aria-label={`${m.label}: ${format(m.value)}`} className={on === i ? 'on' : ''} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onBlur={() => setOn(null)} onClick={() => setOn(i)}>
               <span className="cols-a"><i style={{ height: `${(m.value / max) * 100}%` }}>{i === top && on === null && <b>{compact(m.value)}</b>}</i></span>
