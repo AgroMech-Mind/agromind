@@ -40,7 +40,7 @@ export function History({ m }: { m: Machine }) {
   const title = (e: LogEvent) => (e.type === 'horas' && e.title === METER[u].worked && e.reading != null ? METER[u].reading : e.title);
   /** Lo que marcaba o lo que sumó: solo lo anotado, sin inventar lecturas. */
   const marked = (r: Row) => (r.e.reading != null ? <span className={r.e.reading_ok ? undefined : 'off'}>{number(Number(r.e.reading))}</span> : r.e.worked != null ? `+${number(Number(r.e.worked))}` : null);
-  const figure = (r: Row) => <>{marked(r)}{'\u00a0'}{u}</>;
+  const figure = (r: Row) => <>{marked(r)}{'\u00a0'}{u}</>, grew = ({ grew: n }: Row) => n != null && n !== 0 && `${n > 0 ? '+' : ''}${number(n)}`, added = (b: Block) => b.grew > 0 && `+${number(b.grew)}`;
   /** Cómo siguió: con qué se arregló y cuándo, o qué fue lo que arregló. */
   const follow = ({ e, by, of, days }: Row): ReactNode => {
     const task = e.task_id ? view.data.tasks.get(e.task_id) : undefined;
@@ -54,7 +54,7 @@ export function History({ m }: { m: Machine }) {
   const beside = (r: Row) => { const list = usage(r); return phone && list.length > 0 && <small className="line">{list}</small>; };
   const open = (e: LogEvent, below?: ReactNode) => <><button type="button" className="open">{title(e)}</button>{below}{extra(e)}</>;
   const day = (head: string, below?: (r: Row) => ReactNode): Col<Row, Block> => ({ head, kind: 'date', cell: (r) => <>{date(r.e.occurred_at)}{below?.(r)}</> });
-  const hours: Col<Row, Block> = { head: meterName, kind: 'num', from: TABLET, cell: marked, sum: (b) => b.grew > 0 && `+${number(b.grew)}` };
+  const hours: Col<Row, Block> = { head: meterName, kind: 'num', from: TABLET, cell: marked, sum: added };
   const cost: Col<Row, Block> = { head: 'Costo', kind: 'num', cell: (r) => costOf(r.e), sum: (b) => cash(b.sum.cost) };
   const type = (e: LogEvent) => <span className={`kind ${typeTone(e)}`}><TypeIcon e={e} /><span className={phone ? 'sr' : undefined}>{typeLabel(e.type, u)}</span></span>;
 
@@ -72,7 +72,7 @@ export function History({ m }: { m: Machine }) {
       { head: 'Gravedad', from: WIDE, cell: ({ e }) => e.severity != null && <Badge tone={severityTone(e.severity)}>{SEVERITY[e.severity]}</Badge> },
       { head: 'Se arregló', kind: 'date', sum: (b) => b.open > 0 && <span className="wn">{b.open} sin arreglar</span>, tone: ({ e, by }) => e.type === 'falla' && !by && severityTone(Math.max(1, e.severity ?? 1)),
         cell: ({ e, by, days }) => (e.type !== 'falla' ? null : <>{by ? date(by.occurred_at) : <b>Sin arreglar</b>}<small>{days ? plural(days, 'día') : by ? 'el mismo día' : 'desde hoy'}</small></>) },
-      { head: 'Qué se le hizo', from: TABLET, cell: ({ by }) => by && <button type="button" className="to" onClick={(x) => { x.stopPropagation(); app.edit(by); }}>{by.title}</button> },
+      { head: 'Qué se le hizo', kind: 'main', from: TABLET, cell: ({ by }) => by && <button type="button" className="to" onClick={(x) => { x.stopPropagation(); app.edit(by); }}>{by.title}</button> },
       { head: 'Costo', kind: 'num', from: TABLET, cell: (r) => cash(r.cost), sum: (b) => cash(b.repairs) },
     ],
     trabajos: [
@@ -84,7 +84,7 @@ export function History({ m }: { m: Machine }) {
       { head: 'Por litro', kind: 'num', from: TABLET, cell: ({ e }) => e.cost != null && Number(e.liters) > 0 && money(Math.round(Number(e.cost) / Number(e.liters) * (e.currency === 'USD' ? 100 : 1)) / (e.currency === 'USD' ? 100 : 1), e.currency) },
     ],
     uso: [
-      day('Fecha'), { head: 'Marcaba', kind: 'num', cell: (r) => r.e.reading != null && marked(r) }, { head: 'Sumó', kind: 'num', cell: (r) => r.grew != null && r.grew !== 0 && `${r.grew > 0 ? '+' : ''}${number(r.grew)}`, sum: (b) => b.grew > 0 && `+${number(b.grew)}` },
+      day('Fecha'), { head: 'Marcaba', kind: 'num', cell: (r) => <>{r.e.reading != null && marked(r)}{room === NARROW && <small>{grew(r)}</small>}</>, sum: room === NARROW ? added : undefined }, { head: 'Sumó', kind: 'num', from: PHONE, cell: grew, sum: added },
       { head: 'Anotado con', kind: 'main', cell: (r) => open(r.e) },
     ],
     notas: [

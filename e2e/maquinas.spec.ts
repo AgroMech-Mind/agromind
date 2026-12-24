@@ -96,19 +96,33 @@ test('de un vistazo se ve cuál tiene problemas, y la hoja entra en un teléfono
   await expect(page.locator('.hero')).toContainText(/En los últimos 12 mesesGastado\$\s[\d.]+Gasoil[\d.]+\sLConsumo[\d,]+\sL\/h/);
 });
 
-test('las planillas entran enteras en cualquier pantalla: nada se corre ni se corta', async ({ page }) => {
+test('las planillas entran enteras en cualquier pantalla: nada se corre ni se corta, y ninguna palabra queda partida', async ({ page }) => {
+  test.slow(); // son todas las vistas, en cada ancho
   const c = await campo('La Paz');
   await entrar(page, c.email);
-  for (const width of [320, 360, 390, 768, 1280]) {
+  const medir = () => page.evaluate(() => {
+    const partidas = new Set<string>(), r = document.createRange(), textos = [...document.querySelectorAll('.pl')].flatMap((t) => { const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), todos: Text[] = []; while (w.nextNode()) todos.push(w.currentNode as Text); return todos; });
+    for (const t of textos) if (!t.parentElement!.closest('.sr')) for (const { 0: palabra, index } of t.data.matchAll(/[^\s\u00a0]+/g)) {
+      r.setStart(t, index); r.setEnd(t, index + palabra.length);
+      if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) partidas.add(palabra);
+    }
+    return {
+      corrida: document.documentElement.scrollWidth - innerWidth, partidas: [...partidas],
+      cortadas: [...document.querySelectorAll('.pl')].filter((p) => p.scrollWidth > p.clientWidth + 1).map((p) => p.querySelector('caption')!.textContent),
+      encimadas: [...document.querySelectorAll('.pl td, .pl th')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent),
+    };
+  });
+  for (const width of [320, 360, 390, 720, 960, 1000, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const ruta of ['maquinas', `maquinas/${c.rojo.id}`, `maquinas/${c.cosechadora.id}`, 'atender', 'registrar']) {
+    for (const ruta of ['maquinas', `maquinas/${c.rojo.id}`, `maquinas/${c.cosechadora.id}`, 'atender', 'registrar', 'numeros']) {
       await page.goto(`/app/#/${ruta}`);
       await expect(page.getByRole('table').last()).toBeVisible();
-      expect(await page.evaluate(() => ({
-        corrida: document.documentElement.scrollWidth - innerWidth,
-        cortadas: [...document.querySelectorAll('.pl')].filter((p) => p.scrollWidth > p.clientWidth + 1).map((p) => p.querySelector('caption')!.textContent),
-        encimadas: [...document.querySelectorAll('.pl td, .pl th')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent),
-      })), `${ruta.split('/')[0]} a ${width}`).toEqual({ corrida: 0, cortadas: [], encimadas: [] });
+      const vistas = page.getByRole('group', { name: 'Qué ver' }).getByRole('button'), cuantas = ruta.includes('/') ? await vistas.count() : 0;
+      if (ruta.includes('/')) expect(cuantas).toBeGreaterThan(3);
+      for (let k = 0; k < Math.max(1, cuantas); k++) {
+        if (cuantas) { await vistas.nth(k).click(); await expect(vistas.nth(k)).toHaveAttribute('aria-pressed', 'true'); }
+        expect(await medir(), `${ruta.split('/')[0]} (${k}) a ${width}`).toEqual({ corrida: 0, partidas: [], cortadas: [], encimadas: [] });
+      }
     }
   }
 });

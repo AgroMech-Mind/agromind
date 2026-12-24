@@ -8,7 +8,7 @@ export interface Col<R, G = unknown> {
   cell: (r: R) => ReactNode;
   /** El subtotal de cada grupo, en su columna. */
   sum?: (g: G) => ReactNode;
-  /** Cifras a la derecha, fechas sin cortar, lo principal con todo el lugar que sobre, o un botón. */
+  /** Cifras a la derecha, fechas sin cortar, lo principal con todo el lugar que sobre (si son dos, se lo reparten), o un botón. */
   kind?: 'num' | 'date' | 'main' | 'act';
   /** Desde cuánto lugar se dibuja. Lo que no entra no queda escondido a un costado: se dice en otra columna del mismo renglón. */
   from?: number;
@@ -44,7 +44,7 @@ export function Grid<R, G extends Group<R> = Group<R>>({ label, cols, groups, to
     : <><th scope={scope(g)} colSpan={lead}>{name(g)}</th>{shown.slice(lead).map((c) => <td key={c.head} className={c.kind}>{c.sum?.(g)}</td>)}</>);
   return (
     <div className="pl">
-      <table className={shown.some((c) => c.w) ? 'fixed' : undefined}>
+      <table className={shown.some((c) => c.w) ? 'fixed' : shown.filter((c) => c.kind === 'main').length > 1 ? 'duo' : undefined}>
         <caption className="sr">{label}</caption>
         <thead className="night"><tr>{shown.map((c) => (
           <th key={c.head} scope="col" className={c.kind} style={c.w ? { width: c.w } : undefined} aria-sort={c.sort ? (c.sort.on ? 'other' : 'none') : undefined}>
