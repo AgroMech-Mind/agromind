@@ -1,9 +1,11 @@
-# AgroMind
+# Mechagro
 
 El historial de la maquinaria de un campo, sin formularios. Quien administra las máquinas dice qué pasó («El 6155 pierde aceite por el cárter, 4830 horas») y la app lo anota: la máquina, si es falla, service, gasoil u horas, qué tan grave es y cuánto costó. Con eso avisa qué atender primero y muestra el gasto por máquina.
 
 - **Página:** <https://agromech-mind.github.io/agromind/>
 - **App:** <https://agromech-mind.github.io/agromind/app/>. Se instala desde el navegador y anda sin señal.
+
+Antes se llamaba AgroMind. Ese nombre sigue en la dirección y en las claves internas (`agromind-…`) con las que cada teléfono encuentra lo que tiene guardado: si se cambian, quien ya usa la app pierde lo que no se haya enviado.
 
 Por ahora es para quien tiene o administra las máquinas. El módulo de talleres está en pausa: la versión anterior quedó en el commit `2a6ee04` y sus tablas siguen en la base.
 

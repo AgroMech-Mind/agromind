@@ -19,6 +19,7 @@ export type Session =
   | { step: 'campo'; profile: Profile }
   | { step: 'lista'; profile: Profile & { org: { id: string; name: string } }; store: Store; sync: Sync };
 
+// Lo guardado en cada teléfono conserva el nombre anterior de la app: cambiarlo dejaría sin sus datos a quien ya la usa.
 const PROFILE = 'agromind-perfil';
 export const AI_OFF = 'ia-hasta';
 /** Lo que quedó a medio escribir. */

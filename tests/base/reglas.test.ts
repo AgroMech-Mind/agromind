@@ -163,7 +163,7 @@ describe('sincronización', () => {
       if (!data.more) break;
       expect(++vueltas).toBeLessThan(20);
     }
-    expect([...vistos.keys()].filter((k) => k.startsWith('events'))).toHaveLength(54); // 53 + «Cargada en AgroMind»
+    expect([...vistos.keys()].filter((k) => k.startsWith('events'))).toHaveLength(54); // 53 + «Cargada en Mechagro»
     expect(vistos.has('machines' + x)).toBe(true);
     const futuro = new Date(Date.now() + 5000).toISOString();
     expect((await p.db.rpc('changes', { p_org: p.org, p_since: futuro })).data.events).toEqual([]);

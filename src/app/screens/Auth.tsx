@@ -45,7 +45,7 @@ export function AuthScreen({ notice }: { notice?: string }) {
   return (
     <main className="door">
       <div className="door-in">
-        <a href="../" className="brand"><Mark size={36} /><b>AgroMind</b></a>
+        <a href="../" className="brand"><Mark size={36} /><b>Mechagro</b></a>
         <h1>{title}</h1>
         {notice && mode === 'entrar' && <p className="note ok" role="status">{notice}</p>}
         {mode === 'crear' && <p className="mu">Con un correo y una contraseña alcanza. En dos minutos estás anotando.</p>}
@@ -72,7 +72,7 @@ export function NewPasswordScreen() {
   }
   return (
     <main className="door"><div className="door-in">
-      <span className="brand"><Mark size={36} /><b>AgroMind</b></span><h1>Elegí tu contraseña nueva</h1>
+      <span className="brand"><Mark size={36} /><b>Mechagro</b></span><h1>Elegí tu contraseña nueva</h1>
       <form onSubmit={(e) => void submit(e)}>
         <Field label="Contraseña nueva" hint="Al menos 8 caracteres.">{(id) => <Password id={id} value={password} onChange={setPassword} fresh />}</Field>
         <p role="alert" className={error ? 'note er' : 'sr'}>{error}</p>

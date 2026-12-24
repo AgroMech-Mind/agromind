@@ -36,13 +36,13 @@ export function Icon({ name, size, className }: { name: IconName; size?: number;
   return <svg className={className ? `ico ${className}` : 'ico'} viewBox="0 0 24 24" aria-hidden="true" {...(size ? { width: size, height: size, style: { width: size, height: size } } : {})}>{PATHS[name]}</svg>;
 }
 
-/** La marca: una A hecha con surcos. */
+/** La marca: una M sobre surcos. Es el mismo dibujo que src/public/icono.svg. */
 export function Mark({ size = 28 }: { size?: number }) {
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
       <rect width="64" height="64" rx="14" fill="#163D32" />
-      <path d="M13 50 28.5 14h7L51 50" fill="none" stroke="#B7D94B" strokeWidth="6.5" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M22.5 50 32 27.5 41.5 50M32 50v-7" fill="none" stroke="#F5F6F2" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M10 50 18 14.5h4L32 31l10-16.5h4L54 50" fill="none" stroke="#B7D94B" strokeWidth="6.5" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M22 50 26.2 39.5M42 50 37.8 39.5M32 50v-8.5" fill="none" stroke="#F5F6F2" strokeWidth="4.2" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

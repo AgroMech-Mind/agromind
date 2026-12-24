@@ -47,7 +47,7 @@ export function NumbersScreen() {
   const table = rows.sort((a, b) => b.cost[currency] - a.cost[currency] || b.hours - a.hours);
   return (
     <>
-      <header className="head"><h1>Números</h1><Button kind="soft" icon="download" onClick={() => download(`agromind-${profile.org.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${dateKey(view.now)}.csv`, historyCsv(view))}>Excel</Button></header>
+      <header className="head"><h1>Números</h1><Button kind="soft" icon="download" onClick={() => download(`mechagro-${profile.org.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}-${dateKey(view.now)}.csv`, historyCsv(view))}>Excel</Button></header>
       <div className="chips scroll" role="group" aria-label="Período">{PERIODS.map(([name], i) => <Chip key={name} on={i === period} onClick={() => setPeriod(i)}>{name}</Chip>)}</div>
       <dl className="tiles">
         {(cost.ARS > 0 || !cost.USD) && <div><dt>Gastado en pesos</dt><dd>{money(cost.ARS, 'ARS')}</dd></div>}

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "AgroMind",
-  "short_name": "AgroMind",
+  "name": "Mechagro",
+  "short_name": "Mechagro",
   "description": "Registrá lo que pasa con tu maquinaria hablando.",
   "lang": "es-AR",
   "start_url": "./",

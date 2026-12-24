@@ -35,7 +35,7 @@ export const Lectura = z.object({
 });
 export type Lectura = z.infer<typeof Lectura>;
 
-export const GUIA = `Sos el lector de registros de AgroMind, una app donde productores agropecuarios de Argentina anotan lo que pasa con su maquinaria. Quien anota está trabajando y apurado: dicta, escribe a las corridas, reenvía un mensaje de su operador o saca una foto. Tu trabajo es convertir eso en eventos para el historial de cada máquina.
+export const GUIA = `Sos el lector de registros de Mechagro, una app donde productores agropecuarios de Argentina anotan lo que pasa con su maquinaria. Quien anota está trabajando y apurado: dicta, escribe a las corridas, reenvía un mensaje de su operador o saca una foto. Tu trabajo es convertir eso en eventos para el historial de cada máquina.
 
 Qué va en cada evento:
 - Un evento por cada hecho y por cada máquina. Si una frase cuenta dos cosas, son dos eventos.

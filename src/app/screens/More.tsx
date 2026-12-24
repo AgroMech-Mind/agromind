@@ -14,7 +14,7 @@ export function MoreScreen() {
   const app = useApp(), { profile, view, store, sync } = app, install = useInstall();
   const [sheet, setSheet] = useState<'nombre' | 'salir' | 'instalar' | 'whatsapp' | null>(null);
   const outbox = view.data.outbox.filter((o) => o.kind !== 'interpret'), failed = outbox.filter((o) => o.failed), waiting = outbox.length - failed.length;
-  const file = `agromind-${dateKey(view.now)}.csv`;
+  const file = `mechagro-${dateKey(view.now)}.csv`;
   return (
     <>
       <header className="head"><h1>Más</h1></header>
@@ -39,7 +39,7 @@ export function MoreScreen() {
           <button type="button" onClick={() => setSheet('salir')}><Icon name="exit" /><span><b>Salir</b></span></button>
         </div>
       </Section>
-      <p className="mu small">AgroMind {__VERSION__}. Tus datos son tuyos: podés bajarlos cuando quieras.</p>
+      <p className="mu small">Mechagro {__VERSION__}. Tus datos son tuyos: podés bajarlos cuando quieras.</p>
       {sheet === 'nombre' && <NameSheet onClose={() => setSheet(null)} />}
       {sheet === 'salir' && <ExitSheet waiting={outbox.length} onClose={() => setSheet(null)} />}
       {sheet === 'instalar' && <Sheet title="Instalar en el teléfono" onClose={() => setSheet(null)}>
@@ -48,7 +48,7 @@ export function MoreScreen() {
       </Sheet>}
       {sheet === 'whatsapp' && <Sheet title="Guardar mensajes de WhatsApp" onClose={() => setSheet(null)}>
         <h3>En Android, con la app instalada</h3>
-        <ol><li>Mantené apretado el mensaje o la foto que te mandaron.</li><li>Tocá Compartir y elegí AgroMind.</li><li>Revisá lo que entendió y tocá Guardar.</li></ol>
+        <ol><li>Mantené apretado el mensaje o la foto que te mandaron.</li><li>Tocá Compartir y elegí Mechagro.</li><li>Revisá lo que entendió y tocá Guardar.</li></ol>
         <h3>En iPhone o en la computadora</h3>
         <ol><li>Copiá el mensaje.</li><li>Pegalo en «Registrar» y tocá Guardar.</li></ol>
         <p className="mu">Los audios todavía no: decile al operador que use el micrófono del teclado y te llega escrito.</p>

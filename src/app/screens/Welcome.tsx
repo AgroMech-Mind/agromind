@@ -16,7 +16,7 @@ export function FarmScreen({ profile }: { profile: Profile }) {
   }
   return (
     <main className="door"><div className="door-in">
-      <span className="brand"><Mark size={36} /><b>AgroMind</b></span>
+      <span className="brand"><Mark size={36} /><b>Mechagro</b></span>
       <h1>¿Cómo se llama tu campo?</h1>
       {profile.workshop && <p className="note wn">Tu cuenta es de un taller. Esa parte está en pausa mientras terminamos la del campo; lo que cargaste sigue guardado. Si también manejás máquinas, creá tu campo acá.</p>}
       <form onSubmit={(e) => void submit(e)}>
@@ -43,7 +43,7 @@ export function FleetScreen({ onDone }: { onDone: () => void }) {
   }
   return (
     <main className="door"><div className="door-in wide">
-      <span className="brand"><Mark size={36} /><b>AgroMind</b></span>
+      <span className="brand"><Mark size={36} /><b>Mechagro</b></span>
       <h1>¿Qué máquinas tenés?</h1>
       <p className="mu">Escribilas como te salga, una por renglón. Con marca y modelo alcanza; las horas y lo demás lo podés sumar después.</p>
       <Field label="Tus máquinas">{(id) => <textarea id={id} rows={6} autoFocus placeholder={FLEET_EXAMPLE} value={text} onChange={(e) => setText(e.target.value)} />}</Field>

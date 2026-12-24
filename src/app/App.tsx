@@ -36,7 +36,7 @@ function Door({ s }: { s: Exclude<ReturnType<typeof session.current>, { step: 'l
   }
 }
 
-const Splash = ({ children }: { children?: ReactNode }) => <main className="door"><div className="door-in center">{children ?? <span className="beat"><Mark size={64} /></span>}<span className="sr" role="status">{children ? '' : 'Abriendo AgroMind'}</span></div></main>;
+const Splash = ({ children }: { children?: ReactNode }) => <main className="door"><div className="door-in center">{children ?? <span className="beat"><Mark size={64} /></span>}<span className="sr" role="status">{children ? '' : 'Abriendo Mechagro'}</span></div></main>;
 
 const NAV: [Tab, string, IconName][] = [['', 'Registrar', 'mic'], ['atender', 'Atender', 'list'], ['maquinas', 'Máquinas', 'tractor'], ['numeros', 'Números', 'chart'], ['mas', 'Más', 'more']];
 
@@ -105,7 +105,7 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
     <AppContext value={api}>
       <div className="app">
         <nav className="nav" aria-label="Secciones">
-          <span className="nav-brand"><Mark /><span><b>AgroMind</b><small>{profile.org.name}</small></span></span>
+          <span className="nav-brand"><Mark /><span><b>Mechagro</b><small>{profile.org.name}</small></span></span>
           {NAV.map(([tab, label, icon]) => (
             <a key={tab} href={`#/${tab}`} aria-current={route.tab === tab ? 'page' : undefined}>
               <span className="nav-i"><Icon name={icon} />{tab === 'atender' && todo > 0 && <i>{todo > 99 ? '99+' : todo}</i>}</span>{label}
