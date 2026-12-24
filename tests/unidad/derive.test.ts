@@ -22,7 +22,7 @@ describe('horas', () => {
     expect(machineHours(m, [evento(m, '2025-06-01', { reading: 700 })])).toBe(1000);
   });
   it('lecturas creíbles', () => {
-    expect([plausibleReading(1010, 1000), plausibleReading(990, 1000), plausibleReading(2500, 1000), plausibleReading(4800, 0)]).toEqual([true, false, false, true]);
+    expect([plausibleReading(1010, 1000, 'h'), plausibleReading(990, 1000, 'h'), plausibleReading(2500, 1000, 'h'), plausibleReading(4800, 0, 'h')]).toEqual([true, false, false, true]);
   });
   it('ritmo de uso', () => {
     expect(dailyUse(m, [], +ahora)).toBeNull();

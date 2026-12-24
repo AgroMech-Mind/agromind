@@ -1,9 +1,12 @@
 /** Registrar: decirlo, escribirlo, sacar una foto o tocar dos botones. Se guarda primero y se corrige después. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { amountsOf, hours, machineName, toMachine } from '../../lib/format';
+import { amountsOf, machineName, meter, number, toMachine, unitIn } from '../../lib/format';
 import { capture, shortcuts, tap, type Shortcut } from '../../lib/log';
+import { METER, unitOf } from '../../lib/meter';
 import { bestHeard } from '../../lib/reader';
+import { capitalize } from '../../lib/text';
 import type { Machine, Source } from '../../lib/types';
+import { unclearIn } from '../../lib/view';
 import { useApp } from '../context';
 import { EntryCard, EventBlock, Timeline } from '../parts/event';
 import { MoneyInput, useCurrency } from '../parts/editor';
@@ -121,8 +124,8 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
         {photos.length > 0 && <div className="thumbs">{photos.map((b, i) => <Thumb key={i} blob={b} onRemove={() => setPhotos((p) => p.filter((_, j) => j !== i))} />)}</div>}
         {!hearing && preview.length > 0 && (
           <ul className="preview" aria-label="Lo que entendí">
-            {preview.map((e) => { const m = view.data.machines.get(e.machine_id ?? ''); return (
-              <li key={e.id}><TypeIcon e={e} /><span><b>{m ? machineName(m) : '¿Qué máquina?'}</b> {[e.doubt ? `¿${typeText(e).toLowerCase()}?` : typeText(e), ...amountsOf(e)].join(' · ')}{e.task_id && ' · cumple lo programado'}{e.resolves_id && ' · resuelve una falla'}</span></li>); })}
+            {preview.map((e) => { const m = view.data.machines.get(e.machine_id ?? ''), u = unitIn(e, m), unclear = m && unclearIn(e, m, view.byMachine.get(m.id) ?? []); return (
+              <li key={e.id}><TypeIcon e={e} /><span><b>{m ? machineName(m) : '¿Qué máquina?'}</b> {[e.doubt ? `¿${typeText(e, u).toLowerCase()}?` : typeText(e, u), ...amountsOf(e, u), unclear && `¿${number(unclear.value)} pesos o kilómetros?`].filter(Boolean).join(' · ')}{e.task_id && ' · cumple lo programado'}{e.resolves_id && ' · resuelve una falla'}</span></li>); })}
           </ul>
         )}
         <div className={ready ? 'cap-b ready' : 'cap-b'}>
@@ -153,8 +156,8 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
           {chosen && (
             <div className="quick">
               {shortcuts(view, chosen).map((s) => <button type="button" key={s.type + s.label} className={`q ${s.task ? 'due' : ''}`} onClick={() => void shortcut(s, chosen)}><TypeIcon e={{ type: s.type, severity: s.severity ?? 1 }} />{s.label}</button>)}
-              <button type="button" className="q" onClick={() => setAsking({ kind: 'liters', machine: chosen })}><TypeIcon e={{ type: 'comb', severity: null }} />Cargué gasoil…</button>
-              <button type="button" className="q" onClick={() => setAsking({ kind: 'hours', machine: chosen })}><TypeIcon e={{ type: 'horas', severity: null }} />Anotar horas…</button>
+              <button type="button" className="q" onClick={() => setAsking({ kind: 'liters', machine: chosen })}><TypeIcon e={{ type: 'comb', severity: null }} />Cargué {unitOf(chosen) === 'km' ? 'combustible' : 'gasoil'}…</button>
+              <button type="button" className="q" onClick={() => setAsking({ kind: 'hours', machine: chosen })}><TypeIcon e={{ type: 'horas', severity: null }} />Anotar {METER[unitOf(chosen)].name.toLowerCase()}…</button>
             </div>
           )}
           {!chosen && !view.events.some((e) => e.type !== 'registro') && <Examples onPick={(t) => { setText(t); box.current?.focus(); }} />}
@@ -172,31 +175,31 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
 }
 
 function Examples({ onPick }: { onPick: (t: string) => void }) {
-  const { view } = useApp(), [a, b] = view.machines, h = Math.round((view.hours.get(a!.id) ?? 0) + 12);
-  const list = [`${machineName(a!)} pierde aceite${h > 12 ? `, ${h} horas` : ''}`, `Cargué 200 litros de gasoil ${toMachine(b ?? a!)}`, `Le hice el service ${toMachine(a!)}, 180 mil pesos`];
+  const { view } = useApp(), [a, b] = view.machines, h = Math.round(view.hours.get(a!.id) ?? 0), km = unitOf(a) === 'km', other = b ?? a!;
+  const list = [`${machineName(a!)} pierde aceite${h > 0 ? (km ? `, ${h + 120} km` : `, ${h + 12} horas`) : ''}`, `Cargué ${unitOf(other) === 'km' ? 60 : 200} litros de gasoil ${toMachine(other)}`, `Le hice el service ${toMachine(a!)}, 180 mil pesos`];
   return <div className="examples"><p className="mu">Se dice así, como te salga. Tocá un ejemplo para probar:</p>{list.map((t) => <button type="button" key={t} onClick={() => onPick(t)}>«{t}»</button>)}</div>;
 }
 
-/** Litros u horas: un número grande y listo. */
+/** Litros, horas o kilómetros: un número grande y listo. */
 function AmountSheet({ kind, machine, onClose, onSaved }: { kind: 'liters' | 'hours'; machine: Machine; onClose: () => void; onSaved: (entry: string) => void }) {
   const { view, profile, save } = useApp(), usual = useCurrency(), once = useOnce();
   const [n, setN] = useState<number | null>(null), [cost, setCost] = useState<number | null>(null), [currency, setCurrency] = useState(usual);
-  const now = view.hours.get(machine.id) ?? 0;
+  const now = view.hours.get(machine.id) ?? 0, u = unitOf(machine), km = u === 'km', fuel = km ? 'combustible' : 'gasoil';
   const last = [...new Set((view.byMachine.get(machine.id) ?? []).flatMap((e) => (e.type === 'comb' && e.liters ? [Number(e.liters)] : [])))].slice(0, 3);
   const done = (x: { liters?: number; reading?: number; worked?: number }) => once(async () => {
-    const t = tap(view, profile.org.id, { type: kind === 'liters' ? 'comb' : 'horas', machine_id: machine.id, title: kind === 'liters' ? 'Carga de gasoil' : x.worked ? 'Horas trabajadas' : 'Lectura de horas', ...x, ...(cost ? { cost, currency } : {}) });
+    const t = tap(view, profile.org.id, { type: kind === 'liters' ? 'comb' : 'horas', machine_id: machine.id, title: kind === 'liters' ? `Carga de ${fuel}` : x.worked ? METER[u].worked : METER[u].reading, ...x, ...(cost ? { cost, currency } : {}) });
     if (await save(t.changes)) { onClose(); onSaved(t.entry.id); }
   });
   return (
-    <Sheet title={kind === 'liters' ? `Gasoil: ${machineName(machine)}` : `Horas: ${machineName(machine)}`} onClose={onClose}
+    <Sheet title={`${kind === 'liters' ? capitalize(fuel) : METER[u].name}: ${machineName(machine)}`} onClose={onClose}
       footer={<Button disabled={!n} onClick={() => n && void done(kind === 'liters' ? { liters: n } : { reading: n })}>Guardar</Button>}>
       {kind === 'liters' ? <>
         <Field label="¿Cuántos litros?">{(id) => <NumberInput id={id} className="huge" autoFocus unit="L" value={n} onChange={setN} />}</Field>
         {last.length > 0 && <div className="chips">{last.map((l) => <Chip key={l} onClick={() => setN(l)}>{l.toLocaleString('es-AR')} L</Chip>)}</div>}
         <Field label="¿Cuánto costó? (opcional)">{(id) => <MoneyInput id={id} cost={cost} currency={currency} onChange={(c, k) => { setCost(c); setCurrency(k); }} />}</Field>
       </> : <>
-        <Field label="¿Qué marca el horómetro?" hint={now ? `La última: ${hours(now)}` : undefined}>{(id) => <NumberInput id={id} className="huge" autoFocus unit="h" value={n} onChange={setN} />}</Field>
-        {now > 0 && <div className="field"><span className="lab">O cuánto trabajó hoy</span><div className="chips">{[4, 6, 8, 10, 12].map((h) => <Chip key={h} onClick={() => void done({ worked: h })}>{h} horas</Chip>)}</div></div>}
+        <Field label={`¿Qué marca el ${METER[u].device}?`} hint={now ? `La última: ${meter(now, u)}` : undefined}>{(id) => <NumberInput id={id} className="huge" autoFocus unit={u} value={n} onChange={setN} />}</Field>
+        {now > 0 && <div className="field"><span className="lab">O cuánto {km ? 'anduvo' : 'trabajó'} hoy</span><div className="chips">{(km ? [20, 50, 100, 200, 300] : [4, 6, 8, 10, 12]).map((x) => <Chip key={x} onClick={() => void done({ worked: x })}>{x} {km ? 'km' : 'horas'}</Chip>)}</div></div>}
       </>}
     </Sheet>
   );

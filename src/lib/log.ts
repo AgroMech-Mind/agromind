@@ -6,8 +6,9 @@ import type { Change, Data } from '../data/store';
 import type { Interpretation } from '../data/sync';
 import { machineHours, plausibleReading } from './derive';
 import { matchIssue, matchTask, works } from './link';
+import { unitOf, type Unit } from './meter';
 import { readPhrase, retitle, severityOf, type ReadEvent } from './reader';
-import type { Entry, LogEvent, LogType, Machine, Source, Task } from './types';
+import type { Entry, EventType, LogEvent, LogType, Machine, Source, Task } from './types';
 import type { View } from './view';
 
 const uuid = (): string => crypto.randomUUID();
@@ -36,7 +37,7 @@ export function hoursBefore(v: View, machine: string, when: string, except?: str
 /** Completa lo que se deduce de la máquina: si la lectura es creíble, y qué service o falla deja resueltos. */
 function settle(v: View, e: LogEvent): LogEvent {
   if (!e.machine_id) return { ...e, task_id: null, resolves_id: null, reading_ok: true };
-  const reading_ok = e.reading == null || plausibleReading(Number(e.reading), hoursBefore(v, e.machine_id, e.occurred_at, e.id));
+  const reading_ok = e.reading == null || plausibleReading(Number(e.reading), hoursBefore(v, e.machine_id, e.occurred_at, e.id), unitOf(v.data.machines.get(e.machine_id)));
   if (e.type !== 'mant') return { ...e, reading_ok, task_id: null, resolves_id: null };
   const task = e.task_id ? null : matchTask(e.title, tasksOf(v, e.machine_id)), issue = e.resolves_id ? null : matchIssue(e.title, openOf(v, e.machine_id, e.id));
   return { ...e, reading_ok, task_id: e.task_id ?? (task?.sure ? task.target.id : null), resolves_id: e.resolves_id ?? (issue?.sure ? issue.target.id : null) };
@@ -127,6 +128,21 @@ export function resolve(v: View, org: string, target: { issue: LogEvent } | { ta
   return tap(v, org, { type: 'mant', title, ...('issue' in target ? { resolves_id: target.issue.id } : { task_id: target.task.id }), ...extra, machine_id });
 }
 
+/** «Hilux 60» se tomó como litros, y eran kilómetros, o al revés: al decir qué fue, la cifra es la misma. */
+export const sameFigure = (e: LogEvent, type: EventType): Partial<LogEvent> => (!e.doubt ? {}
+  : type === 'horas' && e.worked == null && e.reading == null ? { worked: e.liters, liters: null } : type === 'comb' && e.liters == null ? { liters: e.worked, worked: null } : {});
+
+/** En qué se midió lo que un registro ya tiene anotado: lo dice su máquina o, mientras falte, lo que se contó. Null si no se sabe. */
+export function unitSaid(v: View, e: LogEvent): Unit | null {
+  const m = v.data.machines.get(e.machine_id ?? '');
+  if (m) return unitOf(m);
+  for (const t of [e.title, v.data.entries.get(e.entry_id ?? '')?.text ?? '']) {
+    const km = /\bkms?\b|kil[oó]metro/i.test(t);
+    if (km !== /\b(horas?|hr?s?)\b/i.test(t)) return km ? 'km' : 'h';
+  }
+  return null;
+}
+
 /** Corrige un evento. Si cambia la máquina o el tipo, se vuelve a deducir lo que dependía de eso. */
 export function correct(v: View, e: LogEvent, patch: Partial<LogEvent>): Change[] {
   const next: LogEvent = { ...e, ...patch, doubt: patch.doubt ?? false, reader: 'persona' };
@@ -135,6 +151,10 @@ export function correct(v: View, e: LogEvent, patch: Partial<LogEvent>): Change[
     next.severity = patch.type === 'falla' ? patch.severity ?? severityOf(next.title) : null;
     if (patch.type !== 'mant') { next.task_id = null; next.resolves_id = null; }
   }
+  if (patch.type && patch.reading === undefined && patch.worked === undefined && patch.liters === undefined) Object.assign(next, sameFigure(e, patch.type));
+  // Ocho horas no son ocho kilómetros: en una máquina que se mide en otra cosa se cuentan, pero no se suman.
+  const said = patch.machine_id ? unitSaid(v, e) : null, other = said != null && said !== unitOf(v.data.machines.get(patch.machine_id!));
+  if (other && e.worked != null && patch.worked == null) { next.worked = null; if (next.type === 'horas' && next.reading == null) next.type = 'nota'; }
   if (patch.title !== undefined) next.title = patch.title.trim().slice(0, 300) || e.title;
   // «Cambio de embrague del tractor»: al elegir cuál, el título no necesita repetirlo.
   else if (patch.machine_id && !e.machine_id && e.reader !== 'persona') next.title = retitle(e.title, v.data.machines.get(patch.machine_id)!);
@@ -142,6 +162,8 @@ export function correct(v: View, e: LogEvent, patch: Partial<LogEvent>): Change[
   // Si la persona escribió el número a mano, se le cree.
   if (patch.reading !== undefined && patch.reading_ok === undefined) next.reading_ok = true;
   const settled = relink ? settle(v, next) : next;
+  // Y lo que marcaba una no puede ser la primera lectura de la otra sin que alguien lo mire.
+  if (other && next.reading != null && patch.reading === undefined && !hoursBefore(v, patch.machine_id!, next.occurred_at, e.id)) settled.reading_ok = false;
   const changed = Object.fromEntries(Object.entries(settled).filter(([k, x]) => x !== e[k as keyof LogEvent])) as Partial<LogEvent>;
   return Object.keys(changed).length ? [{ kind: 'update', table: 'events', id: e.id, patch: changed }] : [];
 }
@@ -195,6 +217,17 @@ const COMMON: Shortcut[] = [
   { label: 'Engrasé', type: 'mant', title: 'Engrase' },
   { label: 'Cambié aceite y filtros', type: 'mant', title: 'Cambio de aceite y filtros' },
 ];
+/** Una camioneta no se engrasa todos los días, y lo suyo es la ruta. */
+const ON_ROAD: Shortcut[] = [
+  { label: 'No arranca', type: 'falla', title: 'No arranca', severity: 3 },
+  { label: 'Pinchó', type: 'falla', title: 'Pinchó una rueda', severity: 1 },
+  { label: 'Luz en el tablero', type: 'falla', title: 'Luz prendida en el tablero', severity: 2 },
+  { label: 'Ruido raro', type: 'falla', title: 'Ruido raro', severity: 1 },
+  { label: 'Pierde aceite', type: 'falla', title: 'Pierde aceite', severity: 2 },
+  { label: 'Levanta temperatura', type: 'falla', title: 'Levanta temperatura', severity: 3 },
+  { label: 'Cambié aceite y filtros', type: 'mant', title: 'Cambio de aceite y filtros' },
+  { label: 'Alineación y balanceo', type: 'mant', title: 'Alineación y balanceo' },
+];
 
 /**
  * Lo que más probablemente haya que anotar de esta máquina: primero lo que está por vencer, después lo que
@@ -213,6 +246,6 @@ export function shortcuts(v: View, m: Machine): Shortcut[] {
   const usual = [...count.values()].filter((c) => c.n >= 3).sort((a, b) => b.n - a.n).slice(0, 4)
     .map(({ e }): Shortcut => ({ label: e.title, type: e.type as LogType, title: e.title, severity: e.severity ?? undefined }));
   const seen = new Set<string>(), out: Shortcut[] = [];
-  for (const s of [...due, ...usual, ...COMMON]) { const k = `${s.type} ${s.title.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); out.push(s); } }
+  for (const s of [...due, ...usual, ...(unitOf(m) === 'km' ? ON_ROAD : COMMON)]) { const k = `${s.type} ${s.title.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); out.push(s); } }
   return out.slice(0, 10);
 }

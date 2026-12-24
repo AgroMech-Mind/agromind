@@ -1,5 +1,6 @@
 import type { Currency, LogEvent, Machine } from './types';
 import { dateKey, type TaskStatus } from './derive';
+import { unitOf, type Unit } from './meter';
 
 const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 const N1 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
@@ -7,7 +8,8 @@ const N2 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const CENTS = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const number = (n: number, decimals: 0 | 1 | 2 = 1): string => (decimals === 0 ? N0 : decimals === 1 ? N1 : N2).format(n);
-export const hours = (n: number): string => `${N1.format(n)}\u00a0h`;
+/** Lo que marca o lo que anduvo: «4.830 h», «85.200 km». */
+export const meter = (n: number, u: Unit): string => `${N1.format(n)}\u00a0${u}`;
 export const liters = (n: number): string => `${N1.format(n)}\u00a0L`;
 /** Con centavos solo si los tiene, y siempre los dos: «US$ 4.380,50». */
 export const money = (n: number, c: Currency): string => `${c === 'USD' ? 'US$' : '$'}\u00a0${(Math.round(n * 100) % 100 ? CENTS : N0).format(n)}`;
@@ -62,18 +64,21 @@ export function ago(value: string | Date, now = new Date()): string {
 /** Cómo viene un mantenimiento: lo que manda, para la etiqueta, y lo demás, para leer al lado. */
 export function dueText(t: TaskStatus, now = new Date()): { main: string; rest: string } {
   const h = t.hoursLeft, d = t.daysLeft;
-  const byHours = h == null ? [] : h < 0 ? [`Pasado por ${hours(-h)}`] : h === 0 ? ['Toca ahora']
-    : [`${h === 1 ? 'Falta' : 'Faltan'} ${hours(h)}`, t.estimate ? `${t.estimate === 1 ? 'un día' : `unos ${plural(t.estimate, 'día')}`} a este ritmo` : ''];
+  const byHours = h == null ? [] : h < 0 ? [`Pasado por ${meter(-h, t.unit)}`] : h === 0 ? ['Toca ahora']
+    : [`${h === 1 ? 'Falta' : 'Faltan'} ${meter(h, t.unit)}`, t.estimate ? `${t.estimate === 1 ? 'un día' : `unos ${plural(t.estimate, 'día')}`} a este ritmo` : ''];
   const byDate = d == null ? [] : d < 0 ? [`Venció ${ago(t.dueDate!, now)}`] : d === 0 ? ['Vence hoy'] : d === 1 ? ['Vence mañana'] : [`Vence en ${d} días`, day(t.dueDate!, now)];
   const [[main = '', detail], [other, more]] = t.by === 'horas' ? [byHours, byDate] : [byDate, byHours];
   return { main, rest: [detail, more ? `${other} (${more})` : other].filter(Boolean).join(' · ') };
 }
 
+/** En qué se mide lo que dice un registro. Mientras falte saber de qué máquina es, en lo que se dijo: «a los 86 mil km». */
+export const unitIn = (e: Pick<LogEvent, 'title'>, m: Pick<Machine, 'category'> | undefined): Unit => (m ? unitOf(m) : /\bkms?\b|kil[oó]metro|\ba los \d/i.test(e.title) ? 'km' : 'h');
+
 /** Cantidades de un evento, para mostrar juntas: «4.830 h · 200 L · US$ 420». */
-export function amountsOf(e: Pick<LogEvent, 'reading' | 'worked' | 'liters' | 'cost' | 'currency'>): string[] {
+export function amountsOf(e: Pick<LogEvent, 'reading' | 'worked' | 'liters' | 'cost' | 'currency'>, u: Unit): string[] {
   return [
-    e.reading != null && hours(Number(e.reading)),
-    e.worked != null && `+${hours(Number(e.worked))}`,
+    e.reading != null && meter(Number(e.reading), u),
+    e.worked != null && `+${meter(Number(e.worked), u)}`,
     e.liters != null && liters(Number(e.liters)),
     e.cost != null && Number(e.cost) > 0 && money(Number(e.cost), e.currency),
   ].filter((x): x is string => Boolean(x));

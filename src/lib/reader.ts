@@ -6,6 +6,7 @@
  * y si no sabe de qué máquina se habla deja `machine_id` en null con las candidatas.
  */
 import { BRAND_ALIAS, mend } from './hearing';
+import { METER, unitOf } from './meter';
 import { WITHOUT_METER, type Currency, type LogType, type Machine } from './types';
 import { capitalize, parseNumber, plain, spokenNumbers, words } from './text';
 
@@ -18,9 +19,9 @@ export interface ReadEvent {
   type: LogType;
   title: string;
   severity: number | null;
-  /** Lectura del horómetro. */
+  /** Lo que marca: horas o, en una camioneta, kilómetros. */
   reading: number | null;
-  /** Horas trabajadas que se suman. */
+  /** Lo que se suma: horas trabajadas o kilómetros recorridos. */
   worked: number | null;
   liters: number | null;
   cost: number | null;
@@ -49,6 +50,7 @@ const CATEGORY_WORDS: Record<string, string[]> = {
   Enfardadora: ['enfardadora', 'rotoenfardadora', 'rollera'],
   Embolsadora: ['embolsadora'],
   'Pala cargadora': ['pala', 'cargadora'],
+  Camioneta: ['camioneta', 'chata', 'pickup', 'pick', 'up'],
   Acoplado: ['acoplado'],
 };
 const ALL_CATEGORY_WORDS = Object.values(CATEGORY_WORDS).flat();
@@ -94,6 +96,8 @@ function matcher(m: ReaderMachine): Matcher {
 
   // «CR 7.90» se dice «la 790», «T7.190» se dicta «T7 190».
   for (const [letters, a, b] of dotted(m.model)) weak.push(name(`(?:${letters ? `${letters}\\s?|` : ''}${ARTICLE}\\s+)${a}[.\\s]?${b}`));
+  // «F-100» se dice «la F100», y «S 374», «la S374».
+  for (const [, letters, digits] of plain(m.model).matchAll(/\b([a-z]{1,3})[\s-](\d{2,4})\b/g)) if (!LINKERS.has(letters!)) weak.push(name(`${letters}[\\s-]?${digits}`));
   for (const w of words(m.model)) {
     if (ALL_CATEGORY_WORDS.includes(w)) continue;
     const digitsFirst = /^(\d{3,})([a-z]+)$/.exec(w), lettersFirst = /^([a-z]+)(\d+)$/.exec(w);
@@ -156,7 +160,10 @@ function mentioned(text: string, machines: ReaderMachine[]): string[] {
 }
 
 /** Qué máquinas podrían ser las de una frase que no alcanza para saberlo. Vacío: puede ser cualquiera. */
-export const candidatesFor = (text: string, machines: ReaderMachine[]): string[] => mentioned(amounts(plain(mend(text, machines, allNames(machines)))).rest, machines);
+export function candidatesFor(text: string, machines: ReaderMachine[]): string[] {
+  const names = allNames(machines), a = amounts(plain(mend(text, machines, names)), anyOf(machines, names)), ids = mentioned(a.rest, machines);
+  return ids.length || (a.km == null && a.ran == null) ? ids : machines.filter(inKm).map((m) => m.id); // los kilómetros son de una camioneta
+}
 
 /** De las versiones que da el dictado, la más probable; si no nombra ninguna máquina, la primera que sí. */
 export const bestHeard = (versions: string[], machines: ReaderMachine[]): string => versions.find((x) => candidatesFor(x, machines).length) ?? versions[0]!;
@@ -178,8 +185,18 @@ function onlyNames(t: string, machines: ReaderMachine[]): boolean {
 
 const NUM = '(\\d+(?:[.,]\\d+)*)', START = '(^|[^\\w.,$])';
 
-interface Amounts { reading: number | null; worked: number | null; liters: number | null; cost: number | null; currency: Currency; rest: string }
+interface Amounts {
+  /** Horas: las que marca y las que se trabajaron. */
+  reading: number | null; worked: number | null;
+  /** Kilómetros: los que marca y los que se anduvieron. */
+  km: number | null; ran: number | null;
+  liters: number | null; cost: number | null; currency: Currency; rest: string;
+}
+const NOTHING: Amounts = { reading: null, worked: null, km: null, ran: null, liters: null, cost: null, currency: 'USD', rest: '' };
 
+/** Lo que sigue a los palos: «un palo doscientos mil» y, a secas, «un palo doscientos». */
+const MORE = '(\\d{5,6}(?!\\w)|\\d{1,3}\\s*mil(?!\\w)|\\d00(?=\\s*(?:$|[,;:.)]|(?:pesos|mangos|y|en|entre|por|para|con|al?)\\b)))';
+const thousandsIn = (s: string): number => parseNumber(s) * (/mil/.test(s) || parseNumber(s) < 1000 ? 1e3 : 1);
 const scale = (word: string | undefined): number =>
   !word ? 1 : /^(mil|lucas?|k)$/.test(word) ? 1e3 : 1e6;
 
@@ -191,10 +208,21 @@ interface Context {
   names: Set<string>;
   /** Habla de un trabajo o una compra: «180 mil» a secas es lo que se pagó. */
   spends: boolean;
+  /** Se sabe de qué máquinas habla. */
+  known: boolean;
+  /** Una cifra suelta ya no puede ser lo que marca: dice que se pagó, o los kilómetros están aparte. */
+  paid: boolean;
+  /** Cuenta un viaje: «fuimos a Rosario, 640 km». */
+  trip: boolean;
 }
+/** Todavía no se sabe de cuál habla: cuentan solo las cifras que dicen qué son. */
+const anyOf = (about: ReaderMachine[], names: Set<string>): Context => ({ about, names, spends: false, known: false, paid: false, trip: false });
 const hasEngine = (m: ReaderMachine): boolean => !WITHOUT_METER.has(m.category);
+const inKm = (m: ReaderMachine): boolean => unitOf(m) === 'km';
 /** «6130» en un tractor que iba por 6.120 es el horómetro. */
-const nearReading = (v: number, m: ReaderMachine): boolean => m.hours > 0 && v >= m.hours && v <= m.hours + 500;
+const nearReading = (v: number, m: ReaderMachine): boolean => m.hours > 0 && v >= m.hours && v <= m.hours + METER[unitOf(m)].near;
+/** En una camioneta, «95 mil» es un precio y también un kilometraje posible. Sin nada que lo aclare no se elige: la app lo pregunta. */
+const mayBeKm = (v: number, m: ReaderMachine): boolean => inKm(m) && (m.hours > 0 ? v >= m.hours && v <= m.hours + METER.km.jump : v <= 400_000);
 
 /** Delante de una cifra sin unidad: dice que es plata, o que es otra cosa («a las 20 mil», «service de 20 mil», «número 45000»). */
 const PRICE = /\b(sali[oe]|costo|cuesta|pag(ue|amos|o)|gast(e|amos|o)|cobr(o|aron)|factura|total|importe)\s+(unos\s+|como\s+|de\s+|por\s+)?$/;
@@ -202,12 +230,27 @@ const NOT_PRICE = /\b(service|de|del|los|las|cada|tiene|tenia|con|marca|modelo|n
 /** Detrás de una cifra sin unidad: si sigue otra palabra, cuenta otra cosa («20 mil hectáreas», «180 rollos»). */
 const ALONE = /^\s*(?:$|[,;:)]|\d|(?:y|en|entre|por|para|mas|todo|total|al?|el|la|los|las|hoy|ayer|(?:de|con) (?:repuestos|mano de obra|materiales|flete|iva|todo))\b)/;
 
+const KM = '(?:kms?|[kq]u?ilometros?)';
+/** Delante de unos kilómetros: cada cuánto, cuánto falta, a qué distancia. No es lo que marca ni lo que se anduvo. */
+const NOT_KM = /\b(cada|faltan?|quedan?|dentro de|hace|(?:service|servicio|cambio|control) de(?: los)?|de los|(?:proximos|primeros|ultimos))\s*$/;
+const DROVE = /\b(hice|hicimos|hizo|hicieron|anduv[a-z]*|recorri[a-z]*|viaj[a-z]*|sum(?:e|o|amos|aron)|met(?:i|io|imos|ieron))\s+(?:(?:unos|como|casi|otros|mas de|cerca de)\s+)*$/;
+const TRIP = /\b(fui|fuimos|fue|fueron|viaj[a-z]*|ida y vuelta)\b/;
+/** Detrás de «a los 86 mil»: si cuenta otra cosa, no son kilómetros. */
+const OTHER_UNIT = /^\s*(?:pesos|mangos|dolar|usd|u\$|lucas|palos|millon|litros?|lts?|metros?|mts?|dias?|anos?|meses|minutos?|min|segundos?|grados|kilos?|kg|rpm|vueltas|revoluciones|horas?|hs|hect|has)\b/;
+/** «86 mil» → «86000», sin cambiar el largo: así se compara con lo que marcaba la camioneta. */
+const thousands = (t: string): string => t.replace(/(^|[^\w.,$])(\d{1,3}(?:[.,]\d{1,2})?)(\s*mil)(?![a-z])(?!\s*(?:(?:de\s+)?(?:gas|nafta|combus|diesel|super|infinia)|pesos|mangos|dolar|usd|us\$|u\$s|verdes))/g,
+  (all, start: string, n: string, mil: string, at: number) => (/\bpor\s*$/.test(t.slice(0, at + start.length)) ? all : start + String(Math.round(parseNumber(n) * 1e3)).padStart(n.length + mil.length)));
+
+/** Una cifra que puede ser plata. Sin «mil» ni punto de miles tiene que ser redonda: «filtro 84587» es un código. */
+const looksPaid = (v: number, digits: string, mil: string | undefined, before: string, paid: boolean): boolean =>
+  v >= (paid ? 5e3 : 2e4) && (!!mil || /\.\d{3}$/.test(digits) || v % 1e3 === 0) && !NOT_PRICE.test(before);
+
 const standsAlone = (after: string, names?: Set<string>): boolean => ALONE.test(after) || !!names?.has(/^\s*([a-z0-9]+)/.exec(after)?.[1] ?? '');
 
-/** Saca horas, litros y plata, y los tapa en `rest` para que no se confundan con modelos. */
-function amounts(text: string, ctx: Context | null = null): Amounts {
+/** Saca horas, kilómetros, litros y plata, y los tapa en `rest` para que no se confundan con modelos. */
+function amounts(text: string, ctx: Context): Amounts {
   const t = spokenNumbers(text);
-  const a: Amounts = { reading: null, worked: null, liters: null, cost: null, currency: 'USD', rest: t };
+  const a: Amounts = { ...NOTHING, rest: t };
   const each = (re: string, fn: (g: string[], index: number) => unknown) => {
     a.rest = a.rest.replace(new RegExp(re, 'g'), (...args: unknown[]) => {
       const index = args.findIndex((x) => typeof x === 'number');
@@ -222,11 +265,30 @@ function amounts(text: string, ctx: Context | null = null): Amounts {
     a.currency = currency;
   };
   const MULT = '(?:\\s*(mil|lucas?|k|millon(?:es)?|palos?)(?![a-z]))?';
+  // Los kilómetros van primero: «va por 85 mil km» no es plata.
+  const drive = (v: number, before: string, least: number) => {
+    if (NOT_KM.test(before)) return;
+    if (v <= METER.km.most && (DROVE.test(before) || (ctx.trip && !/\ba (?:los |unos |mas de |menos de )?$/.test(before)))) a.ran = (a.ran ?? 0) + v;
+    else if (v >= least) a.km = Math.max(a.km ?? 0, v); // menos que eso es una distancia: «quedó a 20 km»
+  };
+  each(`${START}${NUM}\\s*${KM}\\s*(?:/|por)\\s*h(?:s|ora)?(?![a-z0-9])`, () => undefined); // una velocidad
+  each(`${START}${NUM}(\\s*(?:mil|k)(?![a-z]))?\\s*(?:de\\s+)?${KM}(?![a-z0-9])`, (g, index) => {
+    const before = t.slice(0, index + g[1]!.length);
+    drive(parseNumber(g[2]!) * (g[3] ? 1e3 : 1), before, /\b(tiene|tenia|marca)\s+$/.test(before) ? 100 : 1000);
+  });
+  each(`((?:odometro|cuentakilometros|kilometraje)[^\\d]{0,12})${NUM}(\\s*mil(?![a-z]))?`, (g) => drive(parseNumber(g[2]!) * (g[3] ? 1e3 : 1), '', 100));
+  each(`((?:^|[^a-z0-9])${KM}\\s*:?\\s*)${NUM}(\\s*mil(?![a-z]))?(?![\\w])`, (g, index) => { if (!/\b(el|del|al)\s*$/.test(t.slice(0, index + 1))) drive(parseNumber(g[2]!) * (g[3] ? 1e3 : 1), '', 1000); });
+  // «A los 86 mil», «va por los 86.300»: en una camioneta es lo que marca, aunque no diga qué.
+  if (ctx.about.some(inKm)) each(`((?:^|[^a-z0-9])(?:(?:a|en|por) los|(?:va|anda|iba) por(?: los)?)\\s+)${NUM}(\\s*mil(?![a-z]))?(?![\\w/-])`, (g, index) => {
+    const v = parseNumber(g[2]!) * (g[3] ? 1e3 : 1);
+    if (v < (ctx.about.every(inKm) ? 500 : 5000) || OTHER_UNIT.test(t.slice(index + g[0]!.length)) || (!g[3] && isName(g[2]!, ctx.names))) return false;
+    a.km = Math.max(a.km ?? 0, v);
+  });
   each(`(?:us\\$|u\\$s|u\\$d|usd)\\s*${NUM}${MULT}`, (g) => money(parseNumber(g[1]!) * scale(g[2]), 'USD'));
   each(`${START}${NUM}${MULT}\\s*(?:de\\s+)?(?:dolar(?:es)?|usd|us\\$|u\\$s|verdes)(?![a-z])`, (g) => money(parseNumber(g[2]!) * scale(g[3]), 'USD'));
   each(`\\$\\s*${NUM}${MULT}`, (g) => money(parseNumber(g[1]!) * scale(g[2]), 'ARS'));
   each(`${START}${NUM}${MULT}\\s*(?:de\\s+)?(?:pesos?|mangos)(?![a-z])`, (g) => money(parseNumber(g[2]!) * scale(g[3]), 'ARS'));
-  each(`${START}${NUM}\\s*(?:palos?|millon(?:es)?)\\s+(\\d{5,6}|\\d{1,3}\\s*mil)(?![\\w])`, (g) => money(parseNumber(g[2]!) * 1e6 + parseNumber(g[3]!) * (/mil/.test(g[3]!) ? 1e3 : 1), 'ARS'));
+  each(`${START}${NUM}\\s*(?:palos?|millon(?:es)?)\\s+${MORE}`, (g) => money(parseNumber(g[2]!) * 1e6 + thousandsIn(g[3]!), 'ARS'));
   each(`${START}${NUM}\\s*(lucas?|palos?|millon(?:es)?)(?![a-z])`, (g) => money(parseNumber(g[2]!) * scale(g[3]), 'ARS'));
   each(`${START}${NUM}(?=\\s+(?:el|por|x|cada)\\s+litro(?![a-z]))`, (g) => money(parseNumber(g[2]!), 'ARS'));
   each(`${START}${NUM}\\s*mil(?=\\s+de\\s+(?:gas ?oil|nafta|combustible))`, (g) => money(parseNumber(g[2]!) * 1e3, 'ARS'));
@@ -247,11 +309,10 @@ function amounts(text: string, ctx: Context | null = null): Amounts {
     if (v > 24) a.reading = Math.max(a.reading ?? 0, v);
   });
   each(`${START}${NUM}(\\s*(?:mil|k)(?![a-z]))?(?![\\w/-])`, (g, index) => {
-    const n = parseNumber(g[2]!), v = g[3] ? n * 1e3 : n, before = t.slice(0, index + g[1]!.length);
-    if (!standsAlone(t.slice(index + g[0]!.length), ctx?.names)) return false;
-    // Sin «mil» ni punto de miles tiene que ser redonda: «filtro 84587» es un código.
-    const looksPaid = v >= 2e4 && (g[3] || /\.\d{3}$/.test(g[2]!) || n % 1e3 === 0) && !NOT_PRICE.test(before);
-    if (PRICE.test(before) ? v < 1e3 : !ctx?.spends || !looksPaid || ctx.about.some((m) => nearReading(v, m))) return false;
+    const v = parseNumber(g[2]!) * (g[3] ? 1e3 : 1), before = t.slice(0, index + g[1]!.length);
+    if (!standsAlone(t.slice(index + g[0]!.length), ctx.names)) return false;
+    if (PRICE.test(before) ? v < 1e3 : !ctx.spends || !looksPaid(v, g[2]!, g[3], before, ctx.paid) || (!g[3] && isName(g[2]!, ctx.names))
+      || ctx.about.some((m) => (inKm(m) ? ctx.known && !ctx.paid && mayBeKm(v, m) : nearReading(v, m)))) return false;
     money(v, 'ARS');
   });
   // Un precio por unidad no es el total: por litro se multiplica, lo demás no se inventa.
@@ -262,21 +323,30 @@ function amounts(text: string, ctx: Context | null = null): Amounts {
 
 // ---------- Qué pasó ----------
 
-const PENDING = /\b(quedan? [\d.,]+ (horas?|hs|dias?) para|faltan? [\d.,]+ (horas?|hs|dias?) para|cambio [a-z ]*pendiente|hay que|habria que|(hace|haria) falta [a-z]+(ar|er|ir)|necesita|tengo que|tenemos que|toca|acordate|acordarme|recordar|recordame|agendar?|agendame|pendiente|falta ([a-z]+(ar|er|ir)|grasa|((el|un) )?(service|cambio|engrase))|(esta|anda|quedo) para [a-z]+(ar|er|ir)(l[eao]s?)?|para (hacerle|cambiarle|hacer el)|(manana|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)) [a-z]+(ar|er|ir)(l[eao]s?)?)\b/;
+const PENDING = /\b((quedan?|faltan?) [\d.,]+ (mil )?(horas?|hs|dias?|kms?|kilometros?) para|no paso la (vtv|rto)|cambio [a-z ]*pendiente|hay que|habria que|(hace|haria) falta [a-z]+(ar|er|ir)|necesita|tengo que|tenemos que|toca|acordate|acordarme|recordar|recordame|agendar?|agendame|pendiente|falta ([a-z]+(ar|er|ir)|grasa|((el|un) )?(service|cambio|engrase))|(esta|anda|quedo) para [a-z]+(ar|er|ir)(l[eao]s?)?|para (hacerle|cambiarle|hacer el)|(manana|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)) [a-z]+(ar|er|ir)(l[eao]s?)?)\b/;
+/** «Se venció el seguro», «la VTV vence en marzo»: hay que renovarlo. «Se venció el elástico» es una falla. */
+const EXPIRES = /\b(vencen?|vencio|vencieron|vencid[oa]s?|vencimiento)\b/, PAPERS = /\b(seguro|poliza|patente|vtv|rto|matafuegos?|oblea|carnet|registro|cedula|garantia|habilitacion|service)\b/;
+const RENEWED = /\b(pague|pagamos|pago|renove|renovamos|renovo|saque|sacamos|saco|hice|hicimos|hizo|paso)\b/;
 const LEAK = /\b(pierd[a-z]*|perd(io|iendo|ida)|fugas?|gote[a-z]*|chorre[a-z]*|larg(a|ando) (aceite|agua|liquido|gas ?oil))\b/;
-const FUEL = /\b(gas ?oil|combustible|nafta|diesel)\b/;
+const FUEL = /\b(gas ?oil|combustible|nafta|diesel|infinia|v ?power|de super)\b/;
 const FILL = /\b(re)?(carg[a-z]*|llen[a-z]*|ech[a-z]*|puse|pusimos|puso|pusieron|meti|metimos|metio|agregue|agregamos|complete|completamos)\b/;
 const FLUID = /\b(aceite|refrigerante|agua|hidraulico|adblue|liquido|grasa)\b/;
 const SUPPLY = /\b(caldo|producto|glifosato|herbicida|insecticida|fungicida|fertilizante|urea|semillas?|grano)\b/;
-const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|(hice|hicimos|hizo|hicieron) la (vtv|rto)|(le|se|les) (la |lo |las |los )?cambio|cambio (el|la|los|las)|cambio de (?!(marchas?|velocidad(es)?|primera|segunda|tercera|cuarta|quinta|sexta|lote|campo|cuadro|potrero|turno|tractor|maquina|planes|operario|chofer|tractorista|maquinista|cultivo|horario|rumbo)\b)[a-z]+|recambio|reparacion(es)?|revision|rectificacion|puesta a punto|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?)|(puse|pusimos|puso|pusieron)(?! en ))\b/;
+const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|vtv|rto|(le|se|les) (la |lo |las |los )?cambio|cambio (el|la|los|las)|cambio de (?!(marchas?|velocidad(es)?|primera|segunda|tercera|cuarta|quinta|sexta|lote|campo|cuadro|potrero|turno|tractor|maquina|planes|operario|chofer|tractorista|maquinista|cultivo|horario|rumbo)\b)[a-z]+|recambio|reparacion(es)?|revision|rectificacion|puesta a punto|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?|tren delantero|distribucion|amortiguadores|pastillas)|(puse|pusimos|puso|pusieron)(?! en ))\b/;
 /** «Cambio aceite y filtros», «hice la colocación de la bomba»: el trabajo dicho como título. «Cambio trabado» habla de las marchas. */
 const JOB = /(^|[,.;:]|\by )\s*(cambio (?!(de|del|no|se|que|y|en|a|al|por|con|para|muy|esta|anda|salta|patina|duro|trabado|roto|pendiente|primera|segunda|tercera|cuarta|quinta|sexta)\b)[a-z]{3,}|((le |les |se |se le )?(hice|hicimos|hizo|hicieron) )?((la|una) )?(instalacion|colocacion|regulacion|afinacion) )/;
 const GEARS = /\b(cajas?|palancas?|cables?|perillas?) de cambios?\b/g;
 const isWork = (t: string): boolean => MAINTENANCE.test(t.replace(GEARS, ' ')) || JOB.test(t);
-const FAILURE = /\b(romp[a-z]*|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona|[a-z]+(ando|iendo)) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (me |le |nos )?(paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|no (quedo|quedaron|esta|estan|volvio|volvieron) (a )?(bien|list[oa]s?|del todo|(and|arranc|funcion)[a-z]+)|(esta|anda|quedo|se puso) (muy |re |medio )?dur[oa]|entra (aire|agua|tierra|polvo)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
-const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene|arranco) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|(ya|volvio a|volvieron a) (anda[nr]?|arranc(o|a[nr]?)|funciona[nr]?)|(quedo|quedaron|esta|estan) list[oa]s?|cambio de (lote|campo|cuadro|potrero|turno|tractor|maquina)|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|pas(e|amos|o) a buscar|llegaron|hect?areas|has|termin(e|o|amos|aron) (de |el |la |los |las )?(lotes?|campo|cuadro|potrero|siembra|cosecha|sembrar|cosechar|fumigar|pulverizar|arar))\b/;
+const FAILURE = /\b(romp[a-z]*|vencio|vencieron|vencid[oa]s?|aboll[a-z]*|ray(aron|ad[oa]s?)|chocad[oa]|a pata|(dejo|quede|quedamos|quedo) a pie|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona|[a-z]+(ando|iendo)) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|enfri|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (me |le |nos )?(paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|no (quedo|quedaron|esta|estan|volvio|volvieron) (a )?(bien|list[oa]s?|del todo|(and|arranc|funcion)[a-z]+)|(esta|anda|quedo|se puso) (muy |re |medio )?dur[oa]|entra (aire|agua|tierra|polvo)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
+const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene|arranco) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|(ya|volvio a|volvieron a) (anda[nr]?|arranc(o|a[nr]?)|funciona[nr]?)|(quedo|quedaron|esta|estan) list[oa]s?|cambio de (lote|campo|cuadro|potrero|turno|tractor|maquina)|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|vendi|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo ([\d.,]+ [a-z]+ )?en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|(el|del|al|un|pag[a-z]+) seguro|seguro (de|del|contra)|patente|peajes?|multas?|pas(e|amos|o) a buscar|llegaron|hect?areas|has|termin(e|o|amos|aron) (de |el |la |los |las )?(lotes?|campo|cuadro|potrero|siembra|cosecha|sembrar|cosechar|fumigar|pulverizar|arar))\b/;
+/** Lo que entró por una venta no es un gasto. */
+const SOLD = /\bvend(i|imos|io|ieron)\b/;
 const BUYING = /\b(compr(e|o|amos|aron)|repuestos?|mano de obra|nuev[oa]s?)\b/;
-/** En una camioneta o un camión, «180 mil» pueden ser kilómetros. */
+/** Con esto, una cifra suelta es lo que se pagó. */
+const PAID = /\b(pag(ue|amos|o|aron)|compr(e|o|amos|aron)|gast(e|amos|o|aron)|(me|nos|que) sali[oe]|salieron|costo|costaron|cobr(o|aron)|seguro|patente|peajes?|multas?|lavadero)\b/;
+/** «Le puse 40 mil a la camioneta»: es combustible, dicho en plata. */
+const FILLED = /\b(puse|pusimos|puso|pusieron|cargue|cargamos|cargo|cargaron|eche|echamos|meti|metimos)\s+(unos |como )?(\d{4,}|\d{1,3}\.\d{3})(?!\d)/;
+/** Una camioneta o un camión cargados como «Otra»: «180 mil» pueden ser kilómetros. */
 const VEHICLE = /\b(camionetas?|camion(es)?|chatas?|pick ?up|hilux|ranger|amarok|km|kilometros?)\b/;
 /** «…y la cambié»: el arreglo de la falla que se acaba de contar. */
 const REPAIR = /^\s*(ya )?(la|lo|las|los|se la|se lo) |\b(arregl|repar|solucion)/;
@@ -286,7 +356,7 @@ const FIXED = /\b(arregle|arreglamos|arreglaron|repare|reparamos|repararon|soluc
 const NOT_FIXED = /\b(no (la |lo |se |le |pud[a-z]* )*(arregl|repar|solucion)[a-z]*|sigue|siguen|igual|todavia|de nuevo|otra vez)\b/;
 
 function typeOf(t: string, a: Amounts): LogType | null {
-  if (PENDING.test(t) || /^\s*(avisar|llamar|comprar|pedir|llevar|traer|mirar|revisar|ver|cambiar|arreglar|engrasar|hacer|buscar|encargar|reparar|limpiar|controlar)(l[eao]s?)?\b/.test(t)) return 'pend';
+  if (PENDING.test(t) || (EXPIRES.test(t) && PAPERS.test(t) && !RENEWED.test(t)) || /^\s*(avisar|llamar|comprar|pedir|llevar|traer|mirar|revisar|ver|cambiar|arreglar|engrasar|hacer|buscar|encargar|reparar|limpiar|controlar)(l[eao]s?)?\b/.test(t)) return 'pend';
   if ((LEAK.test(t) && !(FIXED.test(t) && !NOT_FIXED.test(t))) || /\b(le (erre|erramos)|(me|nos) equivo[a-z]*)\b/.test(t)) return 'falla';
   const mentionsPart = /\b(filtro|bomba|manguera|sensor|tapa|agua|consum|gast(a|ando)\b)/.test(t);
   const other = FLUID.test(t) || SUPPLY.test(t);
@@ -298,7 +368,7 @@ function typeOf(t: string, a: Amounts): LogType | null {
   if (FILL.test(t) && FLUID.test(t) && !/\bno (me |se |le )?carg/.test(t)) return 'mant';
   if (isWork(t)) return 'mant';
   if (FAILURE.test(t.replace(/parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*/g, ''))) return 'falla';
-  if (a.reading != null || a.worked != null) return 'horas';
+  if (a.reading != null || a.worked != null || a.km != null || a.ran != null) return 'horas';
   if (UNEVENTFUL.test(t) || (FILL.test(t) && SUPPLY.test(t)) || /^\s*(ya )?arranco\b/.test(t)) return 'nota';
   return null;
 }
@@ -318,7 +388,7 @@ function guess(t: string, a: Amounts): LogType {
   return 'falla';
 }
 
-const CRITICAL = /\b(no (me )?(arranc|and|funcion|fren)[a-z]*|no (quiso|quiere) arrancar|se (me |le |nos )?(paro|planto|apag[a-z]*)|parad[oa]|tirad[oa]|sin frenos?|romp[a-z]*|quebr[a-z]*|fundi[a-z]*|clavad[oa]|no da arranque|agua en el aceite|fuego|incendi[a-z]*|recal[ie]*nt[a-z]*|temperatura)\b/;
+const CRITICAL = /\b(no (me )?(arranc|and|funcion|fren)[a-z]*|no (quiso|quiere) arrancar|se (me |le |nos )?(paro|planto|apag[a-z]*)|se (me|nos) quedo(?! (trabad|pegad|clavad|abiert|cerrad|prendid|sin (gas|nafta|combus|luz|luces|aire)))|a pata|(dejo|quede|quedamos|quedo) a pie|parad[oa]|tirad[oa]|sin frenos?|romp[a-z]*|quebr[a-z]*|fundi[a-z]*|clavad[oa]|no da arranque|agua en el aceite|fuego|incendi[a-z]*|recal[ie]*nt[a-z]*|temperatura)\b/;
 const HIGH = /\b(pierd[a-z]*|perd[a-z]*|fugas?|larg(a|ando) (aceite|agua)|potencia|fuerza|presion|humo|hume[a-z]*|alarmas?|alerta|testigos?|luz|codigos?|vibr[a-z]*|patin[a-z]*|calient[a-z]*)\b/;
 const MILD = /\b(leve|poco|poquito|apenas|detalle|menor|a veces|de a ratos)\b/;
 export const severityOf = (text: string): number => {
@@ -379,10 +449,18 @@ function nameWords(m: ReaderMachine): Set<string> {
 const LINKERS = new Set(['el', 'la', 'al', 'a', 'del', 'de', 'en', 'con', 'para', 'lo']);
 const allNames = (machines: ReaderMachine[]): Set<string> => new Set(machines.flatMap((m) => [...nameWords(m)]));
 
-const UNIT_HOURS = '(?:horas?|hrs?|hs?)', COINS = '(?:pesos?|mangos|dolar(?:es)?|usd|us\\$|u\\$s|verdes)';
-const READING_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:a las|con|tiene|tenia|en|y|en las|va por(?: las)?|marca|hoy|ya|(?:el )?(?:horometro|cuentahoras|reloj)(?: en| marca)?)\\s+)*(\\d[\\d.,]*)\\s*${UNIT_HOURS}?$`);
-const READING_START = new RegExp(`^\\s*(?:a las |con )?(\\d[\\d.,]*)\\s*${UNIT_HOURS}[\\s,;:-]+`);
-const COST_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:me|nos|que)\\s+)?(?:(?:sali[oe]|costo|pague|pagamos|gaste|gastamos|cobro|cobraron|por|en|a|y|son|fueron|un|una|gasto|factura|total|importe|de)\\s+(?:unos\\s+|como\\s+)?)*(?:us\\$|u\\$s|u\\$d|usd|\\$)?\\s*(\\d[\\d.,]*)\\s*(mil|lucas?|k|millon(?:es)?|palos?)?\\s*(?:de\\s+)?${COINS}?$`);
+const UNIT_READ = `(?:horas?|hrs?|hs?|${KM})`, COINS = '(?:pesos?|mangos|dolar(?:es)?|usd|us\\$|u\\$s|verdes)';
+const READING_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:a l[ao]s|con|tiene|tenia|en|y|en l[ao]s|(?:va|anda) por(?: l[ao]s)?|marca|hoy|ya|(?:el )?(?:horometro|cuentahoras|reloj|odometro|cuentakilometros|kilometraje)(?: en| marca)?)\\s+)*(\\d[\\d.,]*)\\s*(mil)?\\s*${UNIT_READ}?$`);
+const READING_START = new RegExp(`^\\s*(?:a l[ao]s |con )?(\\d[\\d.,]*)\\s*(mil)?\\s*${UNIT_READ}[\\s,;:-]+|^\\s*a l[ao]s (\\d[\\d.,]*)\\s*(mil)?[\\s,;:-]+`);
+const USED_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:de|con|en|por|como|casi|unos|unas|son|fueron|total|hice|hicimos|hizo|hicieron|anduv[a-z]+|recorri[a-z]*|trabaj[a-z]+|estuv[a-z]+)\\s+)*(\\d[\\d.,]*)\\s*(mil)?\\s*${UNIT_READ}$`);
+const COST_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:me|nos|que)\\s+)?(?:(?:sali[oe]|costo|pague|pagamos|gaste|gastamos|cobro|cobraron|por|en|a|y|son|fueron|un|una|gasto|factura|total|importe|de)\\s+(?:unos\\s+|como\\s+)?)*(?:us\\$|u\\$s|u\\$d|usd|\\$)?\\s*(?:(\\d[\\d.,]*)\\s*(?:palos?|millon(?:es)?)\\s+(?=\\d))?(\\d[\\d.,]*)\\s*(mil|lucas?|k|millon(?:es)?|palos?)?\\s*(?:de\\s+)?${COINS}?$`);
+const costIn = (g: RegExpExecArray): number => (g[1] ? parseNumber(g[1]) * 1e6 + thousandsIn(g[2]! + (g[3] ?? '')) : parseNumber(g[2]!) * scale(g[3]));
+
+/** Lo que se dice al pasar las horas o los kilómetros y ya se ve en la cifra: «hoy hicimos 320 km». */
+const USAGE = new RegExp(`^(?:${UNIT_READ}|mil|lectura|horometro|cuentahoras|reloj|odometro|cuentakilometros|kilometraje|hic[a-z]+|hizo|and[ao](?:n|mos|ndo|ba|bamos|ban)?|anduv[a-z]+|recorri[a-z]*|trabaj[a-z]+|us[ao](?:mos|ndo|n)?|estuv[a-z]+|esta(?:mos|ba)?|fui|fue|fuimos|fueron|son|tien[a-z]+|tenia|marc[a-z]+|llev[a-z]+|lleg[a-z]+|qued[a-z]+|sum[a-z]+|van|iba|una?s|otr[ao]s?|mas|casi|como|por|que|los|las|hasta|hoy|ayer|ahora|recien|dia|manana|tarde|noche|total|actual(?:es)?)$`);
+const tells = (t: string, known: ReadonlySet<string>): boolean => (t.match(/[a-z0-9]+/g) ?? []).some((w) => w.length > 2 && !/^\d/.test(w) && !known.has(w) && !USAGE.test(w));
+/** Si el título de unas horas dice algo más que la cifra: «Fuimos a Rosario», «Sembramos el lote 4». */
+export const tellsMore = (title: string, m: ReaderMachine | null | undefined): boolean => tells(spokenNumbers(plain(title)), m ? nameWords(m) : new Set());
 
 /**
  * El título dice qué pasó. Se le saca lo que ya se ve aparte: el nombre de la máquina al principio o al final,
@@ -398,10 +476,11 @@ function titleOf(original: string, t: string, m: ReaderMachine | null, a: Amount
     const known = nameWords(m);
     for (let again = true; again;) {
       again = false;
-      const s = t.slice(i, j), reading = READING_END.exec(s), cost = COST_END.exec(s), first = READING_START.exec(s);
-      if (a.reading != null && reading && parseNumber(reading[1]!) === a.reading) { j = i + reading.index; again = true; }
-      else if (a.cost != null && cost && Math.abs(parseNumber(cost[1]!) * scale(cost[2]) - a.cost) < 0.01) { j = i + cost.index; again = true; }
-      else if (a.reading != null && first && parseNumber(first[1]!) === a.reading) { i += first[0].length; again = true; }
+      const s = t.slice(i, j), reading = READING_END.exec(s), used = USED_END.exec(s), cost = COST_END.exec(s), first = READING_START.exec(s);
+      if (a.reading != null && reading && parseNumber(reading[1]!) * scale(reading[2]) === a.reading) { j = i + reading.index; again = true; }
+      else if (a.worked != null && used && parseNumber(used[1]!) * scale(used[2]) === a.worked && tells(s.slice(0, used.index), known)) { j = i + used.index; again = true; }
+      else if (a.cost != null && cost && Math.abs(costIn(cost) - a.cost) < 0.01) { j = i + cost.index; again = true; }
+      else if (a.reading != null && first && parseNumber(first[1] ?? first[3]!) * scale(first[2] ?? first[4]) === a.reading) { i += first[0].length; again = true; }
       else {
         const list = [...s.matchAll(/[a-z0-9]+/g)], n = list.length, is = (k: number) => known.has(list[k]![0]), links = (k: number) => LINKERS.has(list[k]![0]);
         let head = 0;
@@ -425,7 +504,24 @@ function titleOf(original: string, t: string, m: ReaderMachine | null, a: Amount
 /** El título de algo que se anotó sin saber de qué máquina era, cuando se la elige: «Cambio de embrague del tractor» → «Cambio de embrague». */
 export function retitle(title: string, m: ReaderMachine): string {
   const t = plain(title);
-  return t.length === title.length ? titleOf(title, t, m, { reading: null, worked: null, liters: null, cost: null, currency: 'USD', rest: t }) : title;
+  return t.length === title.length ? titleOf(title, t, m, NOTHING) : title;
+}
+
+/** «Le toca el service a las 5000 horas»: es para cuándo, no lo que marca hoy. */
+const DUE = /\b(?:a|para|en|antes de) l[ao]s\s+(\d+(?:[.,]\d+)*)\s*(mil)?/g;
+
+/**
+ * «Le cambié la batería a la Hilux, 95 mil», y la Hilux iba por 85.000: pueden ser pesos o kilómetros. No se elige, se pregunta.
+ * Devuelve la cifra y cómo queda el título sin ella.
+ */
+export function unclearFigure(title: string, m: ReaderMachine): { value: number; title: string } | null {
+  const t = thousands(spokenNumbers(plain(title)));
+  if (!inKm(m) || t.length !== title.length) return null;
+  const a = amounts(t, { ...anyOf([m], nameWords(m)), spends: true, known: true });
+  const found = [...a.rest.matchAll(LOOSE)].map((g) => ({ v: parseNumber(g[2]!), digits: g[2]!, before: t.slice(0, g.index + g[1]!.length), after: t.slice(g.index + g[0].length) }))
+    .filter((x) => looksPaid(x.v, x.digits, undefined, x.before, false) && mayBeKm(x.v, m) && standsAlone(x.after));
+  if (found.length !== 1 || a.cost != null || a.km != null) return null;
+  return { value: found[0]!.v, title: titleOf(title, t, m, { ...a, cost: found[0]!.v }) };
 }
 
 /** Lo que se dice antes de empezar a contar, y al despedirse: «Hola, buen día…», «…, gracias». */
@@ -465,15 +561,15 @@ const onlyFigures = (t: string, rest: string, machines: ReaderMachine[]): boolea
 /**
  * Un número suelto cerca de la última lectura es el horómetro: «puma 6130», «…a las 6130», «…, 6130».
  * Si la frase ya cuenta otra cosa, tiene que estar donde se dicen las horas: «rodamiento 6205» no es una lectura.
- * En `rest` ya están tapadas las cifras que eran otra cosa.
+ * En `rest` ya están tapadas las cifras que eran otra cosa. `ask`: si es redonda, puede ser lo que costó (ver unclearFigure).
  */
-function looseReading(t: string, rest: string, m: ReaderMachine, strict: boolean): number | null {
-  const own = nameWords(m);
+function looseReading(t: string, rest: string, m: ReaderMachine, strict: boolean, ask: boolean): number | null {
+  const own = nameWords(m), km = inKm(m), at = km ? /\b(marca|tiene|tenia|con)\s+$/ : /\b(a las|en las|va por|marca)\s+$/;
   for (const g of rest.matchAll(/(^|[^\w.,/-])(\d+(?:[.,]\d+)*)(?![\w/-])/g)) {
     const v = parseNumber(g[2]!), before = t.slice(0, g.index + g[1]!.length), after = t.slice(g.index + g[0].length);
     // «A las 6800» se toma aunque esté lejos de la última: si no es creíble, la app lo pregunta.
-    const explicit = v > 100 && /\b(a las|en las|va por|marca)\s+$/.test(before) && !/^\s*(mil|rpm|vueltas|revoluciones|km|kilometros|hect?areas|has)\b/.test(after);
-    if (!(nearReading(v, m) || explicit) || isName(g[2]!, own)) continue;
+    const explicit = v > (km ? 1000 : 100) && at.test(before) && !/^\s*(mil|rpm|vueltas|revoluciones|km|kilometros|hect?areas|has)\b/.test(after) && (!km || standsAlone(after));
+    if (!(nearReading(v, m) || explicit) || isName(g[2]!, own) || (ask && !explicit && v % 1e3 === 0)) continue;
     if (!strict) return v;
     const said = /(^|[,;])\s*$/.test(before) || own.has(lastWord(before))
       || /\b(con|hoy|ya|tiene|litros|lts|mil|pesos|lucas)\s+$/.test(before)
@@ -508,8 +604,9 @@ function repeats(prev: Group, t: string, a: Amounts, type: LogType | null, figur
   if (prev.type === 'comb' && figure != null && figure <= 3000) { a.liters = figure; return true; }
   if (prev.a.worked != null) {
     const h = figure ?? parseNumber(/(\d[\d.,]*)\s*(?:horas?|hrs?|hs?)(?![a-z0-9])/.exec(t)?.[1] ?? '');
-    if (h > 0 && h <= 200) { a.worked = h; a.reading = null; return true; }
+    if (h > 0 && h <= METER.h.most) { a.worked = h; a.reading = null; return true; }
   }
+  if (prev.a.ran != null && (a.ran != null || (figure != null && figure <= METER.km.most))) { a.ran ??= figure; return true; }
   return prev.type === 'mant' && /^\s*(al?|en)\s/.test(t);
 }
 
@@ -517,7 +614,7 @@ function repeats(prev: Group, t: string, a: Amounts, type: LogType | null, figur
 const lacks = (g: Group, a: Amounts): boolean =>
   a.liters != null ? g.a.liters == null && (g.type === 'comb' || g.nameOnly)
     : a.cost != null ? g.a.cost == null && g.type !== 'horas'
-      : a.worked != null ? g.a.worked == null : g.a.reading == null;
+      : a.worked != null || a.ran != null ? (g.a.worked ?? g.a.ran) == null : (g.a.reading ?? g.a.km) == null;
 
 const add = (x: number | null, y: number | null) => (x == null ? y : y == null ? x : x + y);
 
@@ -526,20 +623,30 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
   if (plain(original).length !== original.length) original = plain(original);
   const names = allNames(machines);
   original = mend(bare(original), machines, names);
-  const p = spokenNumbers(plain(original)); // antes de cortar: «treinta y cinco» es un solo número
+  let p = spokenNumbers(plain(original)); // antes de cortar: «treinta y cinco» es un solo número
 
   // Si se habla de gastar se decide con la frase entera: el monto suele quedar solo en su fragmento.
-  const named = mentioned(amounts(p).rest, machines), known = named.length ? named : selected ? [selected] : machines.length === 1 ? [machines[0]!.id] : [];
-  const about = known.length ? machines.filter((m) => known.includes(m.id)) : machines;
+  const whole = amounts(p, { ...anyOf(machines, names), trip: TRIP.test(p) }), named = mentioned(whole.rest, machines), pickups = machines.filter(inKm).map((m) => m.id);
+  const known = named.length ? named : selected ? [selected] : machines.length === 1 ? [machines[0]!.id] : whole.km != null || whole.ran != null ? pickups : [];
+  const about = known.length ? machines.filter((m) => known.includes(m.id)) : machines, vehicle = VEHICLE.test(p) && !about.some(inKm);
+  if (about.some(inKm)) p = thousands(p);
   const ctx: Context = {
-    about, names,
-    spends: (isWork(p) || BUYING.test(p) || FUEL.test(p)) && !PENDING.test(p) && !VEHICLE.test(p) && !(known.length && about.some((m) => m.category === 'Otra')),
+    about, names, known: known.length > 0, paid: PAID.test(p) || FILLED.test(p) || whole.km != null, trip: TRIP.test(p),
+    spends: (isWork(p) || BUYING.test(p) || FUEL.test(p) || PAID.test(p) || (whole.liters != null && FILL.test(p))) && !PENDING.test(p) && !vehicle && !(known.length && about.some((m) => m.category === 'Otra')),
   };
 
   const look = (t: string) => {
-    const a = amounts(t, ctx), ids = mentioned(a.rest, machines), mine = ids.length ? machines.filter((m) => ids.includes(m.id)) : about;
+    const a = amounts(t, ctx);
+    let ids = mentioned(a.rest, machines);
+    // Los kilómetros son de una camioneta, aunque no se la nombre.
+    if (!ids.length && !selected && (a.km != null || a.ran != null)) { const own = pickups.filter((id) => about.some((m) => m.id === id)); ids = own.length || a.km == null ? own : pickups; }
+    const mine = ids.length ? machines.filter((m) => ids.includes(m.id)) : about;
+    // Y en una camioneta las horas no cuentan: «estuvo 3 horas en el taller». Como «llevé el 6155 30 km» en un tractor.
+    if (!mine.some(inKm)) a.km = a.ran = null;
+    else if (mine.every(inKm)) a.reading = a.worked = null;
     const figure = loneFigure(t, a.rest, ctx.names, mine);
     let type = typeOf(t, a);
+    if (a.cost != null && a.liters == null && FILLED.test(t) && onlyNames(a.rest.replace(FILL, ' ').replace(/\b(les?|unos|como|hoy|ayer|ya)\b/g, ' '), machines)) type = 'comb';
     // «Cargué 180 al 6155», «gasoil: 180»: son litros, aunque no lo diga.
     const fuel = type === 'comb' || (!type && (FUEL.test(t) || (guess(t, a) === 'comb' && mine.every(hasEngine))));
     if (fuel && a.liters == null && figure != null && figure >= 5 && figure <= 3000) { a.liters = figure; type = 'comb'; }
@@ -568,8 +675,10 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       const before = startOf(t, b);
       const joints = cutsIn(t.slice(0, before), CONNECTOR, DEED).filter((x) => x >= a.to).sort((x, y) => y - x), rest = CONNECTOR_NEXT.exec(t.slice(b.to));
       const end = rest ? b.to + rest.index : t.length;
+      // «…no arranca y le cambié el aceite al Puma a las 6200»: el arreglo es del Puma, no solo las horas.
+      const tail = t.slice(before, end), owns = /^\s*al?\b/.test(tail) && onlyFigures(tail, amounts(tail, ctx).rest, machines) ? joints.filter((x) => look(t.slice(x, before).replace(CONNECTOR_FIRST, '')).type) : [];
       // El corte más cercano a la otra máquina que deje algo dicho de los dos lados.
-      for (const cut of [before, ...joints, a.to]) if (cut >= a.to && says(t.slice(0, cut)) && says(t.slice(cut, end).replace(CONNECTOR_FIRST, ''))) return cut;
+      for (const cut of [...owns, before, ...joints, a.to]) if (cut >= a.to && says(t.slice(0, cut)) && says(t.slice(cut, end).replace(CONNECTOR_FIRST, ''))) return cut;
       // «Engrasé el 6155 el Puma y el Massey»: una lista.
       if (!t.slice(a.to, before).trim() && article(a) === article(b) && says(t.slice(0, a.to)) && onlyNames(t.slice(a.to).split(CONNECTOR)[0]!, machines)) return a.to;
     }
@@ -616,10 +725,10 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     if (!prev.ids.length || !whose.length || whose.some((k) => prev.ids.includes(k))) return false;
     const figures = onlyFigures(t, a.rest, machines);
     if (!before && !(figures && lacks(prev, a))) return false;
-    const loose = figures && a.liters == null ? [...a.rest.matchAll(LOOSE)] : [], v = a.reading ?? (loose.length === 1 ? parseNumber(loose[0]![2]!) : null);
+    const loose = figures && a.liters == null ? [...a.rest.matchAll(LOOSE)] : [], v = a.reading ?? a.km ?? (loose.length === 1 ? parseNumber(loose[0]![2]!) : null);
     if (v == null || gap(v, whose) === Infinity) return true;
     // El horómetro no vuelve atrás: si solo puede ser de la otra máquina, es de esa. Y sin un «y» que las separe, de la más cercana.
-    return before ? machines.some((m) => prev.ids.includes(m.id) && v >= m.hours) : gap(v, prev.ids) <= gap(v, whose);
+    return before ? machines.some((m) => prev.ids.includes(m.id) && v >= m.hours && (inKm(m) || v < 5e4)) : gap(v, prev.ids) <= gap(v, whose);
   };
   for (const [k, { from, to, whose, before }] of cuts.entries()) {
     const t = p.slice(from, to);
@@ -649,6 +758,8 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       prev.a = {
         reading: Math.max(prev.a.reading ?? 0, a.reading ?? 0) || null,
         worked: add(prev.a.worked, a.worked),
+        km: Math.max(prev.a.km ?? 0, a.km ?? 0) || null,
+        ran: add(prev.a.ran, a.ran),
         liters: add(prev.a.liters, a.liters),
         cost: sameCurrency ? add(prev.a.cost, a.cost) : prev.a.cost,
         currency: prev.a.cost == null ? a.currency : prev.a.currency,
@@ -666,23 +777,31 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     const machine_id = ids.length === 1 ? ids[0]!
       : selected && (!ids.length || ids.includes(selected)) ? selected
       : machines.length === 1 ? machines[0]!.id : null;
-    const m = machines.find((z) => z.id === machine_id) ?? null, { rest } = amounts(text, ctx);
-    let { type } = x, { reading, worked, liters } = x.a, doubt = false;
+    const m = machines.find((z) => z.id === machine_id) ?? null, km = m ? inKm(m) : x.a.km != null || x.a.ran != null;
+    // «Al Puma le cambié el aceite, 95 mil, y pinchó la Hilux»: sabiendo de cuál es, ya se sabe que es plata.
+    const said = amounts(text, m && about.some(inKm) ? { ...ctx, about: [m], known: true } : ctx), { rest } = said;
+    let { type } = x, { liters, cost, currency } = x.a, reading = km ? x.a.km : x.a.reading, worked = km ? x.a.ran : x.a.worked, doubt = false;
+    if (cost == null && about.some(inKm)) ({ cost, currency } = said);
+    if (SOLD.test(text)) cost = null;
+    if (type === 'pend' && [...text.matchAll(DUE)].some((g) => parseNumber(g[1]!) * scale(g[2]) === reading)) reading = null;
     if (m && reading == null && type !== 'pend') {
-      reading = looseReading(text, rest, m, type != null);
+      reading = looseReading(text, rest, m, type != null, km && ctx.spends && cost == null);
       if (!type && reading != null) type = 'horas';
     }
     const figure = !type && m && hasEngine(m) && justNames(rest, machines) ? loneFigure(text, rest, ctx.names, [m]) : null;
-    if (m && figure != null) { // Solo la máquina y una cifra: «Valtra 2350», «Puma 200». Falla no es.
+    if (m && figure != null) { // Solo la máquina y una cifra: «Valtra 2350», «Puma 200», «Hilux 60». Falla no es.
       type = 'horas';
-      if (figure > 1000 || (figure > 24 && figure > m.hours)) reading = figure;
-      else if (figure <= 24) worked = figure;
+      if (km ? figure > METER.km.most || (figure > 1000 && !m.hours) : figure > 1000 || (figure > 24 && figure > m.hours)) reading = figure;
+      else if (km ? figure > 100 : figure <= 24) worked = figure;
       else { type = 'comb'; liters = figure; }
-      doubt = figure <= 1000;
+      doubt = km ? reading == null : figure <= 1000;
     }
+    // «El 6155 hizo 20 km», «trabajamos 5 horas con la camioneta»: no se suma, queda contado.
+    if (!type && m && (km ? said.reading ?? said.worked : said.km ?? said.ran) != null) type = 'nota';
     if (!type) { type = guess(text, x.a); doubt = true; }
-    const own = () => titleOf(original.slice(x.from, x.to), text, several ? null : m, { ...x.a, reading });
-    const title = !x.like ? own() : type === 'comb' ? 'Carga de gasoil' : titles.get(x.like) ?? own();
+    const own = titleOf(original.slice(x.from, x.to), text, several ? null : m, { ...x.a, cost, currency, reading, worked: type === 'horas' ? worked : null }), load = km ? 'Carga de combustible' : 'Carga de gasoil';
+    // «Le puse 40 mil a la Hilux»: sin la plata ni la máquina queda «Le puse».
+    const title = type === 'comb' && (x.like || /^(les? )?[a-z]+$/.test(plain(own))) ? load : (x.like && titles.get(x.like)) ?? own;
     titles.set(x, title);
     return {
       machine_id, candidates: machine_id ? [] : ids, type, title,
@@ -691,8 +810,8 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       reading: several ? null : reading,
       worked: several || type === 'mant' ? null : worked, // en un arreglo son horas de mano de obra
       liters: several ? null : liters,
-      cost: several ? null : x.a.cost,
-      currency: x.a.currency,
+      cost: several ? null : cost,
+      currency,
       doubt,
     };
   }));

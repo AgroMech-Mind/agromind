@@ -1,8 +1,8 @@
-const ACCENTS = 'áéíóúüñ', PLAIN = 'aeiouun';
+const ACCENTS = 'áéíóúüñë', PLAIN = 'aeiouune';
 
 /** Minúsculas y sin acentos, conservando el largo: los índices valen también en el texto original. */
 export const plain = (s: string): string =>
-  s.normalize('NFC').toLowerCase().replace(/[áéíóúüñ]/g, (c) => PLAIN[ACCENTS.indexOf(c)]!);
+  s.normalize('NFC').toLowerCase().replace(/[áéíóúüñë]/g, (c) => PLAIN[ACCENTS.indexOf(c)]!);
 
 /** «4.830» → 4830, «1.250,5» → 1250.5, «10,5» → 10.5 */
 export const parseNumber = (s: string): number =>
@@ -24,7 +24,7 @@ for (const [w, n] of [['dos', 2], ['tres', 3], ['cuatro', 4], ['seis', 6], ['och
   UNITS[`${w}cientos`] = UNITS[`${w}cientas`] = n * 100;
 }
 const NUMBER_WORD = `(?:${Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|')}|mil)`;
-const UNIT_WORD = '(?:horas?|hrs?|hs?|litros?|lts?|pesos|dolares|lucas|millon(?:es)?|gas ?oil)';
+const UNIT_WORD = '(?:horas?|hrs?|hs?|kms?|kilometros?|litros?|lts?|pesos|dolares|lucas|millon(?:es)?|gas ?oil)';
 const SPOKEN = new RegExp(`\\b${NUMBER_WORD}(?:\\s+(?:y\\s+)?${NUMBER_WORD})*\\b(?=(\\s+(?:de\\s+)?${UNIT_WORD}\\b)?)`, 'g');
 
 /** «doscientos litros» → «200 litros», «ciento ochenta mil» → «180000». El resto del texto no cambia de lugar. */
@@ -40,7 +40,9 @@ export function spokenNumbers(t: string): string {
     const n = String(total + part);
     return n.length <= m.length ? n.padStart(m.length) : m;
   })
-    // «un palo y medio» → «1,5 palo». «Un palo» a secas no: puede ser un palo.
+    // «un palo y medio» → «1,5 palo», «dos palos trescientos» → «2 palos 300», «salió un palo» → «salió 1 palo». «Un palo» a secas no: puede ser un palo.
     .replace(/(\d+|\bun)\s+(millon(?:es)?|palos?)\s+y\s+medio\b/g, (m, n: string, unit: string) => `${n === 'un' ? 1 : n},5 ${unit}`.padEnd(m.length))
+    .replace(/(\b(?:sali[oe]|salieron|costo|costaron|pague|pagamos|gaste|gastamos|cobro|cobraron)\s+(?:unos\s+|casi\s+|como\s+)?)?\b(un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)(\s+palos?\b)(\s+\d)?/g,
+      (m, price: string | undefined, n: string, palos: string, more: string | undefined) => (price || more ? `${price ?? ''}${String(UNITS[n]).padStart(n.length)}${palos}${more ?? ''}` : m))
     .replace(/\bmedio (millon|palo)\b/g, (m, unit: string) => `0,5 ${unit}`.padEnd(m.length));
 }

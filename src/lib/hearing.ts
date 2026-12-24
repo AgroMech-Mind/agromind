@@ -9,14 +9,16 @@ import type { Machine } from './types';
 
 export type Named = Pick<Machine, 'brand' | 'model' | 'nickname'>;
 
-/** Cómo se dicen las marcas en el campo. */
+/** Cómo se dicen las marcas en el campo, y las camionetas que se nombran por el modelo. */
 export const BRAND_ALIAS: Record<string, string> = {
   deere: 'john|jhon|jon|deere|deer|jd|johndeere|jondeere|yondir|jondir', holland: 'holland|nh', massey: 'massey|masey|masei|mf', case: 'case|keis',
   valtra: 'valtra|baltra', deutz: 'deutz|deuz|doits', jacto: 'jacto|yacto',
+  toyota: 'toyota|toyo', volkswagen: 'volkswagen|volvaguen|volsvaguen|vw', chevrolet: 'chevrolet|chevro|chevy', peugeot: 'peugeot|peyo|pejot', jeep: 'jeep|yip',
+  hilux: 'hilux|jilux|hailux|jailux', ranger: 'ranger|renger|rainger|reinger|reinyer', kangoo: 'kangoo|kangu', partner: 'partner|parner', alaskan: 'alaskan|alaska',
 };
 
 /** Lo que el dictado escribe en su lugar aunque sea otra palabra: en un campo con una Claas, «la clase» es la Claas. */
-const HEARD_AS: Record<string, string> = { claas: 'clase', pauny: 'paul|pony', fendt: 'fen|fender', juber: 'uber', case: 'key', massey: 'macy', deere: 'dir|dier' };
+const HEARD_AS: Record<string, string> = { claas: 'clase', pauny: 'paul|pony', fendt: 'fen|fender', juber: 'uber', case: 'key', massey: 'macy', deere: 'dir|dier', renault: 'reno|renol' };
 
 /**
  * Palabras corrientes que suenan como alguna marca de la lista: «el sector» no es el Zetor, «la cubeta» no es la Kubota.
@@ -27,7 +29,7 @@ const COMMON = new Set(('maxi valora banera valdria valdra valdran palta baldia 
   + ' caigan queman caminan caian callan caeran calman camal brava braga paraba pava priva proba cruciales apague agache gerardo vertice taxi jorge'
   + ' mira negra migrar miga mitra migran magra cerca cercas fernan cercar cercan sentare aaron montero monsenor montejo monteros montador fertil'
   + ' harina antena andina alteza altera alterna alquila aldana alina angina alpina altea artica albina altiva minero marinero gallinero manero maicero'
-  + ' crono clone corone perder verme verter vergel manito manido manitos ranking').split(' '));
+  + ' crono clone corone perder verme verter vergel manito manido manitos ranking situen misal tetano').split(' '));
 
 /** Una letra por sonido: la «h» no suena, «ll» e «y» suenan igual, «v» y «b» también. */
 const sound = (w: string): string => w
@@ -58,7 +60,7 @@ const limitOf = (length: number, known: boolean): number => (length < 5 ? 0 : !k
 function namesOf(machines: readonly Named[]): Name[] {
   const out = new Map<string, Name>();
   for (const m of machines) {
-    for (const text of [m.brand, m.model, m.nickname ?? ''].join(' ').normalize('NFC').match(/[a-záéíóúüñ]{4,}/gi) ?? []) {
+    for (const text of [m.brand, m.model, m.nickname ?? ''].join(' ').normalize('NFC').match(/[a-záéíóúüñë]{4,}/gi) ?? []) {
       const w = plain(text);
       if (out.has(w) || NOT_NAMES.has(w)) continue;
       const forms = new Set([w, w.replace(/ll/g, 'l'), ...(BRAND_ALIAS[w]?.split('|') ?? [])].map(sound));

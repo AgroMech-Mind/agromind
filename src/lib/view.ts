@@ -1,6 +1,8 @@
 /** Lo que muestran las pantallas, calculado una sola vez por cada cambio en los datos. */
 import type { Data } from '../data/store';
 import { byNewest, dailyUse, machineHours, machineState, openIssues, taskStatus, type MachineState, type TaskStatus } from './derive';
+import { METER, unitOf } from './meter';
+import { unclearFigure } from './reader';
 import type { LogEvent, Machine } from './types';
 
 export interface View {
@@ -19,8 +21,16 @@ export interface View {
   /** Mantenimientos programados sin terminar, por urgencia. */
   tasks: TaskStatus[];
   state: ReadonlyMap<string, MachineState>;
-  /** Falta decir de qué máquina es, o qué fue. */
+  /** Cifras de una camioneta que pueden ser lo que costó o lo que marca, y cómo queda el título sin ellas. */
+  unclear: ReadonlyMap<string, { value: number; title: string }>;
+  /** Falta decir de qué máquina es, qué fue o qué es una cifra. */
   incomplete: LogEvent[];
+}
+
+/** «Le cambié la batería a la Hilux, 95 mil»: ¿pesos o kilómetros? */
+export function unclearIn(e: LogEvent, m: Machine, own: readonly LogEvent[]): { value: number; title: string } | null {
+  if (unitOf(m) !== 'km' || e.doubt || e.type === 'pend' || e.cost != null || e.reading != null || !/mil\b|\d{5}|\d\.\d{3}/i.test(e.title)) return null;
+  return unclearFigure(e.title, { ...m, hours: machineHours(m, own, Date.parse(e.occurred_at)) });
 }
 
 const URGENCY = { vencido: 0, pronto: 1, 'al-dia': 2, hecho: 3 };
@@ -43,12 +53,13 @@ export function buildView(data: Data, now: Date): View {
     .map((t) => { const m = data.machines.get(t.machine_id)!; return taskStatus(t, m, own(m), now, use.get(m.id) ?? null); })
     .filter((t) => t.state !== 'hecho')
     .sort((a, b) => URGENCY[a.state] - URGENCY[b.state] || nearness(a) - nearness(b));
+  const unclear = new Map(all.flatMap((m) => own(m).flatMap((e) => { const x = unclearIn(e, m, own(m)); return x ? [[e.id, x] as const] : []; })));
   return {
-    data, now, machines, archived: all.filter((m) => m.archived), events, byMachine, hours, use, issues, tasks,
+    data, now, machines, archived: all.filter((m) => m.archived), events, byMachine, hours, use, issues, tasks, unclear,
     state: new Map(all.map((m) => [m.id, machineState(m.id, issues, tasks)])),
-    incomplete: events.filter((e) => (e.doubt || !e.machine_id) && (!e.machine_id || active.has(e.machine_id))),
+    incomplete: events.filter((e) => (e.doubt || !e.machine_id || unclear.has(e.id)) && (!e.machine_id || active.has(e.machine_id))),
   };
 }
 
 /** Días que faltan, para ordenar juntos los de horas y los de fecha. */
-const nearness = (t: TaskStatus): number => Math.min(t.daysLeft ?? Infinity, t.estimate ?? (t.hoursLeft == null ? Infinity : t.hoursLeft / 6));
+const nearness = (t: TaskStatus): number => Math.min(t.daysLeft ?? Infinity, t.estimate ?? (t.hoursLeft == null ? Infinity : t.hoursLeft / METER[t.unit].day));

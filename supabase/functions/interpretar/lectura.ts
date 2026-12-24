@@ -17,6 +17,9 @@ export interface Evento {
   currency: 'USD' | 'ARS';
 }
 
+/** Las que se miden en kilómetros. Es la misma lista que src/lib/meter.ts; tests/unidad compara las dos. */
+export const enKm = (m: Pick<Maquina, 'category'> | undefined): boolean => m?.category === 'Camioneta';
+
 const TIPOS = { falla: 'falla', mantenimiento: 'mant', combustible: 'comb', horas: 'horas', nota: 'nota', pendiente: 'pend' } as const;
 const GRAVEDAD = ['baja', 'media', 'alta', 'critica'] as const;
 
@@ -26,8 +29,8 @@ export const Lectura = z.object({
     tipo: z.enum(['falla', 'mantenimiento', 'combustible', 'horas', 'nota', 'pendiente']),
     titulo: z.string(),
     gravedad: z.enum(GRAVEDAD).nullable().describe('Solo para fallas; en lo demás, null.'),
-    horometro: z.number().nullable().describe('Lectura total del horómetro, en horas.'),
-    horas_trabajadas: z.number().nullable().describe('Horas de uso que se suman hoy.'),
+    horometro: z.number().nullable().describe('Lectura total: horas del horómetro o, en una máquina que lleva kilómetros, los del cuentakilómetros.'),
+    horas_trabajadas: z.number().nullable().describe('Horas de uso que se suman hoy o, en una máquina que lleva kilómetros, los que anduvo.'),
     litros: z.number().nullable(),
     costo: z.number().nullable().describe('Monto completo: "180 mil" es 180000.'),
     moneda: z.enum(['ARS', 'USD']).nullable(),
@@ -45,11 +48,12 @@ Qué va en cada evento:
   - "mantenimiento": un trabajo ya hecho, incluida una reparación terminada.
   - "pendiente": algo que falta hacer, comprar o revisar.
   - "combustible": carga de gasoil, nafta o urea.
-  - "horas": solo se informan horas.
+  - "horas": solo se informan horas o kilómetros.
   - "nota": cualquier otra cosa.
-- titulo: qué pasó, con las palabras de quien lo contó, en menos de 80 caracteres, sin nombrar la máquina y sin repetir horas, litros ni costo. Corregí los errores evidentes del dictado.
+- titulo: qué pasó, con las palabras de quien lo contó, en menos de 80 caracteres, sin nombrar la máquina y sin repetir horas, kilómetros, litros ni costo. Corregí los errores evidentes del dictado.
 - gravedad, solo en fallas: "baja" (se puede seguir), "media" (hay que verla pronto), "alta" (puede romperse algo importante), "critica" (máquina parada o riesgo para las personas).
 - horometro: la lectura total del horómetro. horas_trabajadas: horas de uso que se suman. No confundas ninguna de las dos con horas de mano de obra, la hora del día ni el intervalo de un service.
+- Las camionetas se miden en kilómetros: en la lista dicen "kilometros" en lugar de "horas". En ellas horometro es lo que marca el cuentakilómetros y horas_trabajadas, los kilómetros que anduvo; las horas que se nombren no van. En las demás es al revés: los kilómetros no van. En una camioneta, «95 mil» a secas puede ser un precio o lo que marca: si por lo que ya tenía podría ser cualquiera de los dos, dejalo escrito en el título y poné null en ambos, que la app lo pregunta.
 - costo y moneda: el monto que se pagó. "$", "pesos", "lucas" (miles) y "palos" (millones) son ARS; "dólares", "US$", "USD" y "verdes" son USD. Si se dice un monto sin aclarar la moneda, es ARS.
 
 En las fotos puede haber un horómetro, un tablero con testigos o códigos, una pieza dañada, un comprobante o una captura de un mensaje. Anotá lo que se lee o se ve con claridad. De un comprobante interesan qué se compró o se hizo, los litros y el total. Si la foto no muestra nada que sirva para el historial, devolvé una nota que diga qué se ve.
@@ -67,7 +71,7 @@ export function mensaje(p: { texto: string; origen: Origen; fotos: number; maqui
   const i = p.maquinas.findIndex((m) => m.id === p.elegida);
   const lista = p.maquinas.map((m, k) => JSON.stringify({
     clave: clave(k), tipo: m.category, marca: m.brand, modelo: m.model,
-    ...(m.nickname ? { apodo: m.nickname } : {}), ...(m.internal_code ? { interno: m.internal_code } : {}), horas: m.hours,
+    ...(m.nickname ? { apodo: m.nickname } : {}), ...(m.internal_code ? { interno: m.internal_code } : {}), [enKm(m) ? 'kilometros' : 'horas']: m.hours,
   }));
   return [
     `Máquinas del campo:\n${lista.join('\n') || '(ninguna cargada)'}`,
@@ -82,16 +86,16 @@ const dentro = (x: number | null, tope: number): number | null => (x != null && 
 
 /** Solo pasa lo que la base acepta. Lo que sobra o no cierra se descarta: la frase original queda guardada igual. */
 export function aEventos(l: Lectura, maquinas: readonly Maquina[]): Evento[] {
-  const porClave = new Map(maquinas.map((m, i) => [clave(i), m.id]));
+  const porClave = new Map(maquinas.map((m, i) => [clave(i), m]));
   return l.eventos.slice(0, 10).flatMap((e): Evento[] => {
-    const titulo = e.titulo.replace(/\s+/g, ' ').trim().slice(0, 200);
-    const reading = dentro(e.horometro, 999_999), worked = reading == null ? dentro(e.horas_trabajadas, 1000) : null;
+    const maquina = porClave.get(e.maquina ?? ''), km = enKm(maquina), titulo = e.titulo.replace(/\s+/g, ' ').trim().slice(0, 200);
+    const reading = dentro(e.horometro, 999_999), worked = reading == null ? dentro(e.horas_trabajadas, km ? 5000 : 1000) : null;
     const type = e.tipo === 'horas' && reading == null && worked == null ? 'nota' : TIPOS[e.tipo];
     if (!titulo && type !== 'horas') return [];
     const cost = dentro(e.costo, 1e12);
     return [{
-      machine_id: porClave.get(e.maquina ?? '') ?? null, type,
-      title: titulo ? titulo.charAt(0).toUpperCase() + titulo.slice(1) : 'Lectura de horas',
+      machine_id: maquina?.id ?? null, type,
+      title: titulo ? titulo.charAt(0).toUpperCase() + titulo.slice(1) : km ? 'Lectura de kilómetros' : 'Lectura de horas',
       severity: type === 'falla' ? (e.gravedad ? GRAVEDAD.indexOf(e.gravedad) : 1) : null,
       reading, worked, liters: dentro(e.litros, 1e6), cost, currency: cost != null && e.moneda !== 'USD' ? 'ARS' : 'USD',
     }];

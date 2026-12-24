@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { parseNumber } from '../../lib/text';
 import { amountsOf } from '../../lib/format';
-import { SEVERITY, TYPE_LABEL, type EventType, type LogEvent } from '../../lib/types';
+import { typeLabel, type Unit } from '../../lib/meter';
+import { SEVERITY, type EventType, type LogEvent } from '../../lib/types';
 import { Icon, type IconName } from './icons';
 
 export function Button({ kind = 'main', icon, className = '', children, ...rest }: ComponentProps<'button'> & { kind?: 'main' | 'soft' | 'ghost' | 'danger' | 'link'; icon?: IconName }) {
@@ -82,12 +83,12 @@ export const severityTone = (s: number | null): string => ((s ?? 0) >= 2 ? 'er' 
 export const typeTone = (e: Pick<LogEvent, 'type' | 'severity'>): string => (e.type === 'falla' ? severityTone(e.severity) : e.type === 'mant' || e.type === 'rep' ? 'ok' : e.type === 'pend' ? 'wn' : 'mu');
 
 export const TypeIcon = ({ e }: { e: Pick<LogEvent, 'type' | 'severity'> }) => <span className={`ti ${typeTone(e)}`}><Icon name={TYPE_ICON[e.type]} /></span>;
-export const typeText = (e: Pick<LogEvent, 'type' | 'severity'>): string =>
-  (e.type === 'falla' && e.severity != null ? `Falla ${SEVERITY[e.severity]!.toLowerCase()}` : TYPE_LABEL[e.type]);
+export const typeText = (e: Pick<LogEvent, 'type' | 'severity'>, u: Unit): string =>
+  (e.type === 'falla' && e.severity != null ? `Falla ${SEVERITY[e.severity]!.toLowerCase()}` : typeLabel(e.type, u));
 export const Badge = ({ tone, icon, children }: { tone: string; icon?: IconName; children: ReactNode }) => <span className={`badge ${tone}`}>{icon && <Icon name={icon} />}{children}</span>;
 
-export function Amounts({ e }: { e: LogEvent }) {
-  const list = amountsOf(e);
+export function Amounts({ e, u }: { e: LogEvent; u: Unit }) {
+  const list = amountsOf(e, u);
   return list.length ? <span className={`amounts ${e.reading_ok ? '' : 'off'}`}>{list.join(' · ')}</span> : null;
 }
 

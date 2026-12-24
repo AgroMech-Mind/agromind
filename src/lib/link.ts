@@ -8,7 +8,7 @@ import { plain } from './text';
 
 /** Palabras que no dicen de qué parte se habla. */
 const FILLER = new Set(('cambi camb hice hici hizo hicie hicim reali compl gener motor siste maqui tract cosec sembr pulve fumig ferti tolva'
-  + ' revis servi mante repar arreg soluc lista listo andan anda anduv quedo queda estab estan tiene tenia poner pusim nuevo nueva nuevos'
+  + ' camio chata kilom revis servi mante repar arreg soluc lista listo andan anda anduv quedo queda estab estan tiene tenia poner pusim nuevo nueva nuevos'
   + ' horas hora litro pesos dolar cada para pero porqu desde hasta sobre entre atras adela izqui derec lado mucho poco algo ayer manan lunes marte'
   + ' mierc jueve viern sabad domin esta este esto esas esos toda todo todas todos falla rompi rotur rota roto parte resue termi vino mecan talle').split(' '));
 /** Se nombran tanto en una falla como en un service: por sí solas no alcanzan para unirlos. */
@@ -30,6 +30,8 @@ const same = (a: Set<string>, b: Set<string>): boolean => a.size === b.size && s
 
 const SERVICE = /\b(service|servis|servicio|mantenimiento general)\b/;
 const GREASE = /\b(engras[a-z]*|grasa)\b/;
+/** La revisión técnica de una camioneta tiene tres letras, y según la provincia son otras. */
+const INSPECTION = /\b(vtv|rto|itv|revision tecnica|verificacion tecnica)\b/;
 const REPLACE = /\b((re)?cambi[a-z]*|reempla[a-z]*|renov[a-z]*|puse|pusimos|puso|pusieron|nuev[oa]s?)\b/;
 const REPAIR = /\b(arregl[a-z]*|repar[a-z]*|solucion[a-z]*|sold[a-z]*|resolv[a-z]*|resuelt[oa]s?|cur[ea])\b/;
 const WORKING = /\b((ya|volvio a|quedo|esta) (anda|andar|andando|arranca|arranco|arrancar|funciona|funciono|funcionar|funcionando|bien|listo|lista))\b/;
@@ -44,10 +46,11 @@ export interface Link<T> { target: T; sure: boolean }
 /** El mantenimiento programado que cumple este trabajo. */
 export function matchTask(title: string, tasks: readonly Task[]): Link<Task> | null {
   const t = plain(title), mine = parts(title);
-  const kind = SERVICE.test(t) ? 'service' : GREASE.test(t) ? 'engrase' : REPLACE.test(t) ? 'cambio' : null;
+  const known = (s: string) => (SERVICE.test(s) ? 'service' : GREASE.test(s) ? 'engrase' : INSPECTION.test(s) ? 'vtv' : null);
+  const kind = known(t) ?? (REPLACE.test(t) ? 'cambio' : null);
   const found = tasks.map((task) => {
     const k = plain(task.title), theirs = parts(task.title);
-    const theirKind = SERVICE.test(k) ? 'service' : GREASE.test(k) ? 'engrase' : 'cambio';
+    const theirKind = known(k) ?? 'cambio';
     if (kind === theirKind && kind !== 'cambio') return { target: task, score: 10, sure: true };
     // «Cambié aceite y filtros» suele ser el service, pero no siempre está completo.
     if (theirKind === 'service' && kind === 'cambio' && mine.weak.has('aceit') && !theirs.strong.size) return { target: task, score: 1, sure: false };

@@ -116,6 +116,13 @@ describe('las horas salen de la línea de tiempo', () => {
     expect(data!.map((d) => d.type).sort()).toEqual(['horas', 'registro']);
   });
 
+  it('una camioneta suma los kilómetros de un viaje largo, y un número disparatado no entra', async () => {
+    const x = await maquina(ana, { category: 'Camioneta', brand: 'Toyota', model: 'Hilux', hours: 85000, base_hours: 85000 });
+    bien(await ana.db.from('events').insert(evento(ana.org, x, { type: 'horas', worked: 1240 })));
+    expect(await horas(ana, x)).toBe(86240);
+    expect((await ana.db.from('events').insert(evento(ana.org, x, { type: 'horas', worked: 5001 }))).error?.code).toBe('23514');
+  });
+
   it('la versión anterior de la web sigue funcionando: cambiar las horas a mano queda como lectura', async () => {
     const x = await maquina(ana, { model: 'F' });
     bien(await ana.db.from('machines').update({ hours: 1300 }).eq('id', x));

@@ -2,7 +2,8 @@
 import { useMemo, useState } from 'react';
 import type { Change } from '../../data/store';
 import { readFleet, type NewMachine } from '../../lib/fleet';
-import { hours, machineDetail, machineName, plural } from '../../lib/format';
+import { machineDetail, machineName, meter, plural } from '../../lib/format';
+import { METER, unitOf } from '../../lib/meter';
 import { plain } from '../../lib/text';
 import { CATEGORIES, WITHOUT_METER, type Machine } from '../../lib/types';
 import { useApp } from '../context';
@@ -48,7 +49,7 @@ function MachineCard({ m }: { m: Machine }) {
       <MachineTile m={m} tone={m.archived ? 'ok' : tone} />
       <span className="mac-t">
         <b>{machineName(m)}</b>
-        <small>{[machineDetail(m), h > 0 ? hours(h) : WITHOUT_METER.has(m.category) ? '' : 'Sin horas'].filter(Boolean).join(' · ')}</small>
+        <small>{[machineDetail(m), h > 0 ? meter(h, unitOf(m)) : WITHOUT_METER.has(m.category) ? '' : `Sin ${METER[unitOf(m)].name.toLowerCase()}`].filter(Boolean).join(' · ')}</small>
         {!m.archived && <span className="mac-f"><Badge tone={tone}>{label}</Badge>
           <small>{[failures && plural(failures, 'falla'), todo && plural(todo, 'pendiente'), due && plural(due, 'mantenimiento')].filter(Boolean).join(' · ')}</small></span>}
       </span>
@@ -57,10 +58,10 @@ function MachineCard({ m }: { m: Machine }) {
 }
 
 export function FleetPreview({ list }: { list: NewMachine[] }) {
-  return <ul className="fleet">{list.map((m, i) => <li key={i}><MachineIcon category={m.category} /><span><b>{machineName({ ...m, internal_code: m.internal_code })}</b><small>{[m.nickname && [m.brand, m.model].filter(Boolean).join(' '), m.category, m.year, m.internal_code, m.base_hours ? hours(m.base_hours) : null].filter(Boolean).join(' · ')}</small></span></li>)}</ul>;
+  return <ul className="fleet">{list.map((m, i) => <li key={i}><MachineIcon category={m.category} /><span><b>{machineName({ ...m, internal_code: m.internal_code })}</b><small>{[m.nickname && [m.brand, m.model].filter(Boolean).join(' '), m.category, m.year, m.internal_code, m.base_hours ? meter(m.base_hours, unitOf(m)) : null].filter(Boolean).join(' · ')}</small></span></li>)}</ul>;
 }
 
-export const FLEET_EXAMPLE = 'John Deere 6155M 2019, 4820 horas\nCosechadora New Holland CR 7.90, 3100 horas\nTolva Cestari';
+export const FLEET_EXAMPLE = 'John Deere 6155M 2019, 4820 horas\nCosechadora New Holland CR 7.90, 3100 horas\nToyota Hilux 2019, 85.000 km\nTolva Cestari';
 
 function AddSheet({ onClose }: { onClose: () => void }) {
   const { profile, save, toast } = useApp(), once = useOnce(), [text, setText] = useState(''), [form, setForm] = useState(false);
@@ -77,11 +78,11 @@ function AddSheet({ onClose }: { onClose: () => void }) {
   return form ? (
     <Sheet title="Agregar una máquina" onClose={onClose} footer={<><Button kind="soft" onClick={() => setForm(false)}>Volver</Button><Button disabled={!valid} onClick={() => void add([one])}>Agregar</Button></>}>
       <MachineFields m={one} onChange={(x) => setOne({ ...one, ...x })} />
-      <Field label="Horas que tiene hoy">{(id) => <NumberInput id={id} unit="h" value={one.base_hours || null} onChange={(n) => setOne({ ...one, base_hours: n ?? 0 })} />}</Field>
+      <Field label={`${METER[unitOf(one)].name} que tiene hoy`}>{(id) => <NumberInput id={id} unit={unitOf(one)} value={one.base_hours || null} onChange={(n) => setOne({ ...one, base_hours: n ?? 0 })} />}</Field>
     </Sheet>
   ) : (
     <Sheet title="Agregar máquinas" onClose={onClose} footer={<><Button kind="soft" onClick={() => setForm(true)}>Con formulario</Button><Button disabled={!list.length} onClick={() => void add(list)}>{list.length > 1 ? `Agregar ${list.length}` : 'Agregar'}</Button></>}>
-      <Field label="Una por renglón, como te salga" hint="Marca y modelo alcanzan. Si sabés el año y las horas, mejor.">{(id) => <textarea id={id} rows={5} autoFocus placeholder={FLEET_EXAMPLE} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
+      <Field label="Una por renglón, como te salga" hint="Marca y modelo alcanzan. Si sabés el año y las horas o los kilómetros, mejor.">{(id) => <textarea id={id} rows={6} autoFocus placeholder={FLEET_EXAMPLE} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
       {list.length > 0 && <FleetPreview list={list} />}
     </Sheet>
   );
@@ -99,7 +100,7 @@ export function MachineFields({ m, onChange }: { m: Fields; onChange: (x: Partia
       <Field label="¿Cómo le dicen en el campo? (opcional)" hint="Vas a poder nombrarla así al hablar.">{(id) => <input id={id} maxLength={60} autoComplete="off" placeholder="El Colorado" value={m.nickname ?? ''} onChange={(e) => onChange({ nickname: e.target.value || null })} />}</Field>
       <div className="two">
         <Field label="Año">{(id) => <input id={id} inputMode="numeric" maxLength={4} autoComplete="off" value={m.year ?? ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); onChange({ year: n || null }); }} />}</Field>
-        <Field label="Interno">{(id) => <input id={id} maxLength={40} autoComplete="off" placeholder="TR-01" value={m.internal_code ?? ''} onChange={(e) => onChange({ internal_code: e.target.value || null })} />}</Field>
+        <Field label={unitOf(m) === 'km' ? 'Patente' : 'Interno'}>{(id) => <input id={id} maxLength={40} autoComplete="off" placeholder={unitOf(m) === 'km' ? 'AB 123 CD' : 'TR-01'} value={m.internal_code ?? ''} onChange={(e) => onChange({ internal_code: e.target.value || null })} />}</Field>
       </div>
     </>
   );

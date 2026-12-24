@@ -1,7 +1,9 @@
 /**
  * Todo lo que se calcula a partir de la línea de tiempo: horas, vencimientos, qué sigue abierto y costos.
  * machineHours hace la misma cuenta que private.machine_hours en la base; tests/base compara las dos.
+ * Donde dice horas, en una camioneta son kilómetros: la cuenta es la misma y lo que cambia está en meter.ts.
  */
+import { METER, unitOf, type Unit } from './meter';
 import type { Currency, LogEvent, Machine, Task } from './types';
 
 const ms = (s: string): number => Date.parse(s);
@@ -33,8 +35,8 @@ export function machineHours(m: Machine, events: readonly LogEvent[], until = In
 }
 
 /** ¿Tiene sentido esta lectura? Una menor que la anterior o un salto enorme se anotan, pero no se aplican solos. */
-export function plausibleReading(reading: number, current: number): boolean {
-  return current === 0 || (reading >= current && reading <= current + 1000);
+export function plausibleReading(reading: number, current: number, u: Unit): boolean {
+  return current === 0 || (reading >= current && reading <= current + METER[u].jump);
 }
 
 /** Horas por día al ritmo de los últimos meses, o null si todavía no hay con qué calcularlo. */
@@ -58,6 +60,7 @@ const daysUntil = (key: string, now: Date): number => Math.round((+fromKey(key) 
 
 export interface TaskStatus {
   task: Task;
+  unit: Unit;
   /** Última vez que se hizo. */
   last: LogEvent | null;
   dueHours: number | null;
@@ -84,12 +87,12 @@ export function taskStatus(task: Task, m: Machine, events: readonly LogEvent[], 
   }
   const hoursLeft = dueHours == null ? null : round(Number(dueHours) - machineHours(m, events));
   const daysLeft = dueDate == null ? null : daysUntil(dueDate, now);
-  const soonHours = Math.min(50, task.every_hours ? Number(task.every_hours) * 0.2 : 50);
+  const unit = unitOf(m), { soon } = METER[unit], soonHours = Math.min(soon, task.every_hours ? Number(task.every_hours) * 0.2 : soon);
   const soonDays = Math.min(15, task.every_days ? task.every_days * 0.25 : 15);
   const byHours = hoursLeft == null ? 3 : hoursLeft <= 0 ? 0 : hoursLeft <= soonHours ? 1 : 2;
   const byDate = daysLeft == null ? 3 : daysLeft < 0 ? 0 : daysLeft <= soonDays ? 1 : 2;
   return {
-    task, last, dueHours, dueDate, hoursLeft, daysLeft, state: STATES[Math.min(byHours, byDate)]!, by: byDate < byHours ? 'fecha' : 'horas',
+    task, unit, last, dueHours, dueDate, hoursLeft, daysLeft, state: STATES[Math.min(byHours, byDate)]!, by: byDate < byHours ? 'fecha' : 'horas',
     estimate: hoursLeft != null && hoursLeft > 0 && use ? Math.round(hoursLeft / use) : null,
   };
 }
@@ -115,6 +118,7 @@ export interface Period { from: number; to: number }
 export interface Sums { cost: Record<Currency, number>; liters: number; failures: number; maintenance: number }
 export interface MachineTotals extends Sums {
   machine: Machine;
+  unit: Unit;
   /** Horas trabajadas en el período. */
   hours: number;
 }
@@ -148,5 +152,8 @@ export function sums(events: readonly LogEvent[], p: Period): Sums {
 
 export const totals = (machines: readonly Machine[], events: readonly LogEvent[], p: Period): MachineTotals[] => machines.map((machine) => {
   const own = events.filter((e) => e.machine_id === machine.id && !e.voided_at);
-  return { machine, ...sums(own, p), hours: workedHours(machine, own, p) };
+  return { machine, unit: unitOf(machine), ...sums(own, p), hours: workedHours(machine, own, p) };
 });
+
+/** Litros por hora o cada 100 kilómetros. Con poco uso anotado no dice nada, y no se muestra. */
+export const consumption = (r: MachineTotals): number | null => (r.liters > 0 && r.hours >= METER[r.unit].enough ? (r.liters / r.hours) * METER[r.unit].per : null);

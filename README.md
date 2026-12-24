@@ -21,11 +21,12 @@ Por ahora es para quien tiene o administra las máquinas. El módulo de talleres
 | `supabase/functions/interpretar/` | Lee con Claude las frases dudosas y las fotos |
 | `tests/`, `e2e/` | Pruebas de las reglas, de la base y de la app en un navegador real |
 
-Tres ideas que conviene respetar:
+Cuatro ideas que conviene respetar:
 
 1. **Todo es un evento.** Cada cosa que pasa es una fila en `events` y nunca se borra, se anula. Las horas, los vencimientos y los gastos se calculan a partir de ahí, así corregir o deshacer deja siempre las cuentas bien.
 2. **Primero se guarda, después se sube.** La app escribe en el teléfono y sincroniza cuando puede. Los identificadores los pone el teléfono, por eso reenviar no duplica.
 3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Si el dictado escribe mal una marca («Pawn» por Pauny), `src/lib/hearing.ts` la reconoce por cómo suena, solo entre las máquinas del campo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
+4. **Cada máquina, en su unidad.** Casi todas van en horas; una camioneta, en kilómetros. En la base son las mismas columnas (`hours`, `reading`, `worked`…) y la unidad sale del tipo de máquina: todo lo que cambia entre una y otra está en `src/lib/meter.ts`. La función de IA tiene su propia lista en `lectura.ts`, y `npm test` controla que coincidan.
 
 ## Logo y colores
 

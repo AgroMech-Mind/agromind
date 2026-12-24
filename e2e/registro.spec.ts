@@ -54,6 +54,45 @@ test('una lectura imposible no cambia las horas hasta que se confirma', async ({
   await expect.poll(async () => Number((await c.db.from('machines').select('hours').eq('id', c.deere.id).single()).data!.hours)).toBe(4130);
 });
 
+test('en una camioneta, «95 mil» puede ser plata o kilómetros: se pregunta con dos botones', async ({ page }) => {
+  const hilux = crypto.randomUUID();
+  await c.db.from('machines').insert({ id: hilux, org_id: c.org, category: 'Camioneta', brand: 'Toyota', model: 'Hilux', base_hours: 84900, hours: 84900, created_at: new Date(Date.now() - 864e5).toISOString() });
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Toyota Hilux/ })).toBeVisible();
+  await caja(page).fill('Le cambié la batería a la Hilux, 95 mil');
+  await expect(page.getByText(/¿95\.000 pesos o kilómetros\?/)).toBeVisible(); // antes de guardar ya se ve
+  await guardar(page).click();
+  const t = page.getByRole('article').first();
+  await expect(t.getByText('¿95.000 son pesos o kilómetros?')).toBeVisible();
+  await t.getByRole('button', { name: 'Pesos' }).click();
+  await expect(t.getByText(/\$\s95\.000/)).toBeVisible();
+  await expect(t.getByText('Le cambié la batería', { exact: true })).toBeVisible();
+  await expect(t.getByText('¿95.000 son pesos o kilómetros?')).toBeHidden();
+
+  // «Hilux 60»: litros o kilómetros.
+  await anotar(page, 'Hilux 60');
+  await t.getByRole('button', { name: 'Kilómetros' }).click();
+  await expect(t.getByText(/\+60\skm/)).toBeVisible();
+
+  // Lo que marca, puesto donde va lo que anduvo: avisa antes de guardar.
+  await mirar(page);
+  await t.getByRole('button', { name: 'Corregir' }).click();
+  const hoja = page.getByRole('dialog');
+  await hoja.getByLabel('Kilómetros recorridos').fill('85200');
+  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText(/85\.200\skm es mucho para un solo registro/)).toBeVisible();
+  // Y si era de otra máquina, los kilómetros no pasan como horas.
+  await hoja.getByLabel('Máquina').selectOption(c.deere.id);
+  await expect(hoja.getByLabel('Horas trabajadas')).toHaveValue('');
+  await hoja.getByLabel('Máquina').selectOption(hilux);
+  await expect(hoja.getByLabel('Kilómetros recorridos')).toHaveValue('60');
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await alDia(page);
+  const e = (await guardados()).map((x) => [x.type, x.title, Number(x.cost), Number(x.worked), x.liters, x.doubt]);
+  expect(e).toHaveLength(2);
+  expect(e).toEqual(expect.arrayContaining([['mant', 'Le cambié la batería', 95000, 0, null, false], ['horas', 'Hilux 60', 0, 60, null, false]]));
+});
+
 test('varias cosas en una frase', async ({ page }) => {
   await anotar(page, 'Engrasé el 6155 y al Rojo le cargué 150 litros de gasoil');
   const t = page.getByRole('article').first();

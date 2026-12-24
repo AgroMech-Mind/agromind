@@ -38,8 +38,35 @@ test('los números coinciden con la base, también lo que no tiene máquina, y l
   expect(filas).toHaveLength(data!.length + 1 + 5); // más el alta de cada máquina
 });
 
+/** Una camioneta que en el último mes anduvo mil kilómetros con 102 litros. */
+async function camioneta(c: Awaited<ReturnType<typeof campo>>) {
+  const machine_id = crypto.randomUUID(), at = (d: number) => new Date(Date.now() - d * 864e5).toISOString();
+  for (const r of [await c.db.from('machines').insert({ id: machine_id, org_id: c.org, category: 'Camioneta', brand: 'Toyota', model: 'Hilux', base_hours: 84900, hours: 84900, created_at: at(40) }),
+    await c.db.from('events').insert([[20, 85300, 50], [5, 85900, 52]].map(([d, reading, liters]) => ({ id: crypto.randomUUID(), org_id: c.org, machine_id, type: 'comb', title: 'Carga de combustible', reading, liters, cost: 85000, currency: 'ARS', occurred_at: at(d!), created_at: at(d!) })))])
+    if (r.error) throw r.error;
+}
+
+test('las horas y los kilómetros no se mezclan', async ({ page }) => {
+  const c = await campo('Las Marías');
+  await camioneta(c);
+  await entrar(page, c.email);
+  await ir(page, 'Números');
+  await expect(page.locator('.total')).toContainText(/Combustible[\d.]+\sLHoras y km[\d.,]+\sh1\.000\skmFallas\d/);
+  const tractores = page.locator('.card', { has: page.getByRole('heading', { name: 'Máquina por máquina' }) }), camionetas = page.locator('.card', { has: page.getByRole('heading', { name: 'Camioneta' }) });
+  await expect(tractores.getByRole('row', { name: /John Deere 6155M/ })).toBeVisible();
+  await expect(tractores.getByRole('row', { name: /Toyota Hilux/ })).toHaveCount(0);
+  await expect(camionetas.getByRole('row', { name: /Toyota Hilux/ })).toContainText(/\$\s17010,21\.000/); // $ 170 por kilómetro, 10,2 litros cada 100, 1.000 km
+  await expect(camionetas.getByRole('columnheader')).toContainText(['Camioneta', 'Costo/km', 'L/100 km', 'Km']);
+
+  const baja = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Excel' }).click();
+  const filas = readFileSync(await (await baja).path(), 'utf8').trim().split('\r\n').map((f) => f.split(';')), k = filas[0]!.indexOf('Cuentakilómetros');
+  expect(filas.filter((f) => f[k]).slice(1).map((f) => [f[2], f[k]])).toEqual([['Toyota Hilux', '85300'], ['Toyota Hilux', '85900']]);
+});
+
 test('los números entran enteros en cualquier pantalla, sin nada colgado ni encimado', async ({ page }) => {
   const c = await campo('Las Marías');
+  await camioneta(c);
   await entrar(page, c.email);
   await ir(page, 'Números');
   for (const width of [320, 360, 390, 768, 1280]) {

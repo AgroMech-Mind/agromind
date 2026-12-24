@@ -7,6 +7,8 @@ test('la página lee frases de verdad y lleva a crear la cuenta @computadora', a
   await page.getByLabel('Qué pasó').fill('Engrasé el 6155 y al Rojo le cargué 200 litros de gasoil');
   await expect(leido.getByRole('listitem')).toHaveCount(2);
   await expect(leido).toContainText('200 L');
+  await page.getByLabel('Qué pasó').fill('Fuimos a Rosario con la Hilux, 640 km');
+  await expect(leido).toContainText(/Toyota Hilux\s*Kilómetros\s*Fuimos a Rosario\s*\+640\skm/);
   await page.getByLabel('Qué pasó').fill('no arranca');
   await expect(leido).toContainText('¿Qué máquina es?');
   await page.getByRole('link', { name: 'Crear mi cuenta' }).first().click();

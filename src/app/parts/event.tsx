@@ -1,7 +1,8 @@
-import { candidatesFor } from '../../lib/reader';
-import { amountsOf, day, hours, machineName, plural, time } from '../../lib/format';
+import { candidatesFor, tellsMore } from '../../lib/reader';
+import { amountsOf, day, machineName, meter, number, plural, time, unitIn } from '../../lib/format';
 import { correct, hoursBefore, suggestions, voidEntry } from '../../lib/log';
-import { TYPE_LABEL, type LogEvent, type LogType } from '../../lib/types';
+import { METER, typeLabel } from '../../lib/meter';
+import type { LogEvent, LogType } from '../../lib/types';
 import { useApp } from '../context';
 import { usePhoto } from '../photos';
 import { sendIssue } from '../share';
@@ -9,7 +10,7 @@ import { Icon } from './icons';
 import { Amounts, Badge, Button, Chip, TypeIcon, typeText, typeTone } from './kit';
 import { MachineChip } from './machine';
 
-export const LOG_TYPES: LogType[] = ['falla', 'mant', 'comb', 'pend', 'nota'];
+export const LOG_TYPES: LogType[] = ['falla', 'mant', 'comb', 'horas', 'pend', 'nota'];
 
 export function useMachineName(): (id: string | null) => string {
   const { view } = useApp();
@@ -24,7 +25,7 @@ export function EventBlock({ e }: { e: LogEvent }) {
   const task = e.task_id ? view.tasks.find((t) => t.task.id === e.task_id) : undefined;
   const taskTitle = e.task_id ? view.data.tasks.get(e.task_id)?.title : undefined;
   const solved = e.resolves_id ? view.data.events.get(e.resolves_id) : undefined;
-  const maybe = suggestions(view, e);
+  const maybe = suggestions(view, e), unclear = view.unclear.get(e.id), u = unitIn(e, machine), km = u === 'km';
 
   let ask = null;
   if (!machine) {
@@ -37,10 +38,22 @@ export function EventBlock({ e }: { e: LogEvent }) {
       </div>
     );
   } else if (e.doubt) {
+    // «Hilux 60» pueden ser litros o kilómetros; «hace un ruido raro», no.
+    const types = e.liters != null || e.reading != null || e.worked != null ? LOG_TYPES : LOG_TYPES.filter((t) => t !== 'horas');
     ask = (
       <div className="ask">
         <p className="ask-q">¿Qué fue?</p>
-        <div className="chips">{LOG_TYPES.map((t) => <Chip key={t} on={t === e.type} onClick={() => set({ type: t })}>{t === e.type ? `Sí, ${TYPE_LABEL[t].toLowerCase()}` : TYPE_LABEL[t]}</Chip>)}</div>
+        <div className="chips">{types.map((t) => <Chip key={t} on={t === e.type} onClick={() => set({ type: t })}>{t === e.type ? `Sí, ${typeLabel(t, u).toLowerCase()}` : typeLabel(t, u)}</Chip>)}</div>
+      </div>
+    );
+  } else if (unclear) {
+    ask = (
+      <div className="ask">
+        <p className="ask-q">¿{number(unclear.value)} son pesos o kilómetros?</p>
+        <div className="chips">
+          <Chip onClick={() => set({ cost: unclear.value, currency: 'ARS', title: unclear.title })}>Pesos</Chip>
+          <Chip onClick={() => set({ reading: unclear.value, title: unclear.title })}>Kilómetros</Chip>
+        </div>
       </div>
     );
   }
@@ -51,27 +64,27 @@ export function EventBlock({ e }: { e: LogEvent }) {
         <TypeIcon e={e} />
         <div>
           <b>{machine ? machineName(machine) : 'Falta la máquina'}</b>
-          <div className="ev-m">{!e.doubt && <Badge tone={typeTone(e)}>{typeText(e)}</Badge>}<Amounts e={e} /></div>
+          <div className="ev-m">{!e.doubt && <Badge tone={typeTone(e)}>{typeText(e, u)}</Badge>}<Amounts e={e} u={u} /></div>
         </div>
       </div>
-      {e.type !== 'horas' && <p className="ev-t">{e.title}</p>}
+      {(e.type !== 'horas' || tellsMore(e.title, machine)) && <p className="ev-t">{e.title}</p>}
       {ask}
       {machine && e.reading != null && !e.reading_ok && (
         <div className="note wn">
           <p>{Number(e.reading) < hoursBefore(view, machine.id, e.occurred_at, e.id)
-            ? <>{hours(Number(e.reading))} es menos que la última lectura ({hours(hoursBefore(view, machine.id, e.occurred_at, e.id))}).</>
-            : <>De {hours(hoursBefore(view, machine.id, e.occurred_at, e.id))} a {hours(Number(e.reading))} es un salto muy grande.</>} No cambié las horas.</p>
+            ? <>{meter(Number(e.reading), u)} es menos que la última lectura ({meter(hoursBefore(view, machine.id, e.occurred_at, e.id), u)}).</>
+            : <>De {meter(hoursBefore(view, machine.id, e.occurred_at, e.id), u)} a {meter(Number(e.reading), u)} es un salto muy grande.</>} No cambié {km ? 'los kilómetros' : 'las horas'}.</p>
           <div className="chips"><Chip onClick={() => set({ reading_ok: true })}>Está bien, usarla</Chip><Chip onClick={() => app.edit(e)}>Corregir el número</Chip></div>
         </div>
       )}
-      {taskTitle && <p className="tied ok"><Icon name="check" />Cumple «{taskTitle}»{task?.dueHours != null && <>. El próximo, a las {hours(task.dueHours)}</>}{task?.dueHours == null && task?.dueDate && <>. El próximo, el {day(task.dueDate)}</>}</p>}
+      {taskTitle && <p className="tied ok"><Icon name="check" />Cumple «{taskTitle}»{task?.dueHours != null && <>. El próximo, a {km ? 'los' : 'las'} {meter(task.dueHours, u)}</>}{task?.dueHours == null && task?.dueDate && <>. El próximo, el {day(task.dueDate)}</>}</p>}
       {solved && <p className="tied ok"><Icon name="check" /><span>Resuelve «{solved.title}» <button type="button" className="inline" onClick={() => set({ resolves_id: null })}>No era eso</button></span></p>}
       {maybe.task && <div className="ask"><p className="ask-q">¿Con esto quedó hecho «{maybe.task.title}»?</p><div className="chips"><Chip onClick={() => set({ task_id: maybe.task!.id })}>Sí, quedó hecho</Chip></div></div>}
       {maybe.issue && <div className="ask"><p className="ask-q">¿Quedó {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'} «{maybe.issue.title}»?</p><div className="chips">
         <Chip onClick={() => set({ resolves_id: maybe.issue!.id, ...(e.type === 'nota' ? { type: 'mant' } : {}) })}>Sí, {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'}</Chip></div></div>}
       <div className="ev-a">
         <Button kind="soft" onClick={() => app.edit(e)}>Corregir</Button>
-        {e.type === 'mant' && e.cost == null && !e.doubt && <Button kind="soft" onClick={() => app.edit(e, 'cost')}>Agregar costo</Button>}
+        {e.type === 'mant' && e.cost == null && !e.doubt && !unclear && <Button kind="soft" onClick={() => app.edit(e, 'cost')}>Agregar costo</Button>}
         {e.type === 'falla' && machine && !e.doubt && <Button kind="soft" icon="share" onClick={() => void sendIssue(app, e)}>Mandar al mecánico</Button>}
       </div>
     </div>
@@ -113,16 +126,16 @@ export const Photos = ({ paths }: { paths: readonly string[] }) => <div classNam
 
 /** Un renglón del historial. */
 export function EventRow({ e, machine = true, date = false }: { e: LogEvent; machine?: boolean; date?: boolean }) {
-  const { view, edit } = useApp(), name = useMachineName();
+  const { view, edit } = useApp(), name = useMachineName(), m = view.data.machines.get(e.machine_id ?? ''), u = unitIn(e, m);
   const photos = e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length : 0;
-  const missing = e.doubt || !e.machine_id ? 'Falta completar' : !e.reading_ok ? 'Revisar las horas' : null;
+  const missing = e.doubt || !e.machine_id || view.unclear.has(e.id) ? 'Falta completar' : !e.reading_ok ? `Revisar ${u === 'km' ? 'los kilómetros' : 'las horas'}` : null;
   // A la derecha va lo más importante (el costo, los litros o las horas); lo demás acompaña abajo.
-  const amounts = amountsOf(e.reading_ok ? e : { ...e, reading: null }), main = amounts.pop();
+  const amounts = amountsOf(e.reading_ok ? e : { ...e, reading: null }, u), main = amounts.pop();
   return (
     <button type="button" className="row" onClick={() => edit(e)}>
       <TypeIcon e={e} />
       <span className="row-t">
-        <span>{e.type === 'horas' ? (e.reading != null ? 'Lectura de horas' : 'Horas trabajadas') : e.title}</span>
+        <span>{e.type !== 'horas' || tellsMore(e.title, m) ? e.title : e.reading != null ? METER[u].reading : METER[u].worked}</span>
         <small>{[machine && name(e.machine_id), ...amounts, photos && plural(photos, 'foto'), date ? day(e.occurred_at, view.now) : time(e.occurred_at)].filter(Boolean).join(' · ')}{missing && <em> · {missing}</em>}</small>
       </span>
       {main && <span className="amounts">{main}</span>}

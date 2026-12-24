@@ -225,6 +225,18 @@ const FRASES: [string, string | null, string[]][] = [
   ['arreglé el motor del Case, me salió un millón doscientos mil pesos', null, ['m3|mant|p1200000']],
   ['reparé la bomba del T7, medio palo', null, ['m2|mant|p500000']],
   ['saqué un palo que trababa la sembradora', null, ['m5|mant|']], // no es un millón
+  ['le puse cubiertas nuevas al 6155, un palo doscientos', null, ['m1|mant|p1200000']],
+  ['le puse cubiertas nuevas al 6155, un palo doscientos mil', null, ['m1|mant|p1200000']],
+  ['le hicimos el embrague al Puma, dos palos trescientos', null, ['m3|mant|p2300000']],
+  ['le hicimos el embrague al Puma, me salió dos palos', null, ['m3|mant|p2000000']],
+  ['se clavaron dos palos en el Puma', null, ['m3|falla|s1']],
+  // Dos máquinas en una frase: cada cosa es de una sola
+  ['El 6155 no arranca y le cambié el aceite al Puma a las 6200 horas', null, ['m1|falla|s3', 'm3|mant|h6200']],
+  ['El 6155 no arranca y le cambié el aceite al Puma, 95 mil', null, ['m1|falla|s3', 'm3|mant|p95000']],
+  // Para cuándo toca no es lo que marca hoy
+  ['Le toca el service al 6155 a las 5000 horas', null, ['m1|pend|']],
+  // Vender una máquina no es un gasto
+  ['Vendí el Puma en 45 mil dólares', null, ['m3|nota|']],
   // Números dichos en palabras
   ['cargué doscientos litros al T7', null, ['m2|comb|l200']],
   ['el 6155 tiene cuatro mil ochocientas treinta horas', null, ['m1|horas|h4830']],

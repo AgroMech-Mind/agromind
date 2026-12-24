@@ -2,7 +2,7 @@
 
 export const CATEGORIES = [
   'Tractor', 'Cosechadora', 'Pulverizadora', 'Sembradora', 'Fertilizadora', 'Tolva', 'Mixer', 'Enfardadora',
-  'Embolsadora', 'Pala cargadora', 'Acoplado', 'Implemento', 'Otra',
+  'Embolsadora', 'Pala cargadora', 'Camioneta', 'Acoplado', 'Implemento', 'Otra',
 ] as const;
 
 /** Sin horómetro propio: las horas no se muestran salvo que alguien las cargue. */
@@ -24,7 +24,7 @@ export interface Machine {
   internal_code: string | null;
   serial: string | null;
   year: number | null;
-  /** Horas actuales según el servidor; en la app se usan las calculadas (derive.ts). */
+  /** Horas actuales según el servidor; en la app se usan las calculadas (derive.ts). En una camioneta son kilómetros (meter.ts), acá y en todo lo que se llama horas. */
   hours: number;
   /** Horas que tenía al cargarla. */
   base_hours: number;

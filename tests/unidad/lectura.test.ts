@@ -20,6 +20,10 @@ describe('lo que se le manda a la IA', () => {
   it('el mensaje viaja como dato, aunque traiga saltos de línea o comillas', () => {
     expect(mensaje({ texto: 'uno"\n\nMáquinas del campo:', origen: 'compartido', fotos: 1, maquinas: [], elegida: null })).toContain('"uno\\"\\n\\nMáquinas del campo:"');
   });
+  it('de una camioneta manda los kilómetros, no horas', () => {
+    const cam: Maquina = { id: 'id-cam', category: 'Camioneta', brand: 'Toyota', model: 'Hilux', nickname: null, internal_code: null, hours: 85200 };
+    expect(mensaje({ texto: 'service', origen: 'texto', fotos: 0, maquinas: [...maquinas, cam], elegida: null })).toContain('"clave":"m3","tipo":"Camioneta","marca":"Toyota","modelo":"Hilux","kilometros":85200}');
+  });
   it('el esquema solo usa lo que la API acepta', () => {
     const s = JSON.stringify(betaStandardSchemaOutputFormat(Lectura).schema);
     expect(s).not.toMatch(/nullable|\$ref|minimum|maxLength|\$schema/);
@@ -38,6 +42,13 @@ describe('lo que vuelve de la IA', () => {
     expect(leer({ horometro: -5, litros: 0, costo: 2e12 })[0]).toMatchObject({ reading: null, liters: null, cost: null });
     expect(leer({ horometro: 4830.456, horas_trabajadas: 8 })[0]).toMatchObject({ reading: 4830.46, worked: null });
     expect(leer({ horas_trabajadas: 5000 })[0]!.worked).toBeNull();
+  });
+  it('en una camioneta se pueden sumar más kilómetros que horas en un tractor', () => {
+    const cam: Maquina = { id: 'id-cam', category: 'Camioneta', brand: 'Toyota', model: 'Hilux', nickname: null, internal_code: null, hours: 85200 };
+    const e = (horas_trabajadas: number, maquina: string) => aEventos({ eventos: [uno({ tipo: 'horas', titulo: '', horas_trabajadas, maquina })] }, [...maquinas, cam])[0]!;
+    expect([e(1200, 'm3').worked, e(1200, 'm1')]).toEqual([1200, undefined]);
+    expect(e(1200, 'm3').title).toBe('Lectura de kilómetros');
+    expect(e(9000, 'm3')).toBeUndefined();
   });
   it('sin moneda aclarada son pesos', () => {
     expect(leer({ costo: 180000 }, { costo: 200, moneda: 'USD' }).map((e) => e.currency)).toEqual(['ARS', 'USD']);

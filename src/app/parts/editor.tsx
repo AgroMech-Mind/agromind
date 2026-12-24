@@ -1,15 +1,16 @@
 /** Ver y corregir un evento. */
 import { useState } from 'react';
 import { dateKey } from '../../lib/derive';
-import { dayTime, internal, machineName, time } from '../../lib/format';
-import { correct, voidEvent } from '../../lib/log';
-import { SEVERITY, TYPE_LABEL, type Currency, type LogEvent, type LogType } from '../../lib/types';
+import { dayTime, internal, machineName, meter, time, unitIn } from '../../lib/format';
+import { correct, sameFigure, unitSaid, voidEvent } from '../../lib/log';
+import { METER, typeLabel } from '../../lib/meter';
+import { SEVERITY, TYPE_LABEL, type Currency, type LogEvent } from '../../lib/types';
+import { capitalize } from '../../lib/text';
 import { useApp } from '../context';
 import { sendIssue } from '../share';
-import { Photos } from './event';
+import { LOG_TYPES, Photos } from './event';
 import { Button, Chip, Field, NumberInput, Sheet } from './kit';
 
-const TYPES: LogType[] = ['falla', 'mant', 'comb', 'horas', 'pend', 'nota'];
 const SOURCE = { voz: 'Dictado', texto: 'Escrito', toque: 'Con botones', foto: 'Foto', compartido: 'Compartido desde otra app' };
 
 export function MoneyInput({ cost, currency, onChange, id, autoFocus }: { cost: number | null; currency: Currency; onChange: (cost: number | null, currency: Currency) => void; id?: string; autoFocus?: boolean }) {
@@ -33,11 +34,15 @@ export function EventEditor({ event, focus, onClose }: { event: LogEvent; focus?
   const [f, setF] = useState<LogEvent>(() => (event.cost == null ? { ...event, currency: usual } : event));
   const put = (x: Partial<LogEvent>) => setF((o) => ({ ...o, ...x }));
   const entry = event.entry_id ? view.data.entries.get(event.entry_id) : undefined;
-  const system = !(TYPES as string[]).includes(event.type);
+  const unit = (id: string | null) => unitIn(event, view.data.machines.get(id ?? ''));
+  const system = !(LOG_TYPES as string[]).includes(event.type), u = unit(f.machine_id);
   const tasks = view.tasks.filter((t) => t.task.machine_id === f.machine_id), issues = view.issues.filter((i) => i.machine_id === f.machine_id && i.id !== event.id);
   const linkedTask = f.task_id ? view.data.tasks.get(f.task_id) : undefined, linkedIssue = f.resolves_id ? view.data.events.get(f.resolves_id) : undefined;
   const when = new Date(f.occurred_at);
   const setWhen = (date: string, hour: string) => { const d = new Date(`${date}T${hour || '12:00'}`); if (!Number.isNaN(+d)) put({ occurred_at: d.toISOString() }); };
+
+  /** Lo que anduvo una camioneta no son horas de un tractor: al cambiar de una a otro queda vacío, para poner lo que corresponde. */
+  const move = (id: string | null) => put({ machine_id: id, task_id: null, resolves_id: null, ...(unit(id) === u ? {} : { worked: unit(id) === (unitSaid(view, event) ?? unit(id)) ? event.worked : null }) });
 
   async function done() {
     const patch: Partial<LogEvent> = {};
@@ -46,6 +51,7 @@ export function EventEditor({ event, focus, onClose }: { event: LogEvent; focus?
     }
     if (f.cost != null && f.currency !== event.currency) patch.currency = f.currency;
     if (!f.title.trim()) { toast({ text: 'Falta decir qué pasó.', tone: 'er' }); return; }
+    if (Number(f.worked) > METER[u].limit) { toast({ text: `${meter(Number(f.worked), u)} es mucho para un solo registro. Si es lo que marca, va en «${capitalize(METER[u].device)}».`, tone: 'er' }); return; }
     if (await save(correct(view, event, patch))) onClose();
   }
   async function remove() {
@@ -61,17 +67,17 @@ export function EventEditor({ event, focus, onClose }: { event: LogEvent; focus?
       {system ? <><p><b>{TYPE_LABEL[event.type]}</b></p><p>{event.title}</p></> : (
         <>
           <Field label="Máquina">{(id) => (
-            <select id={id} value={f.machine_id ?? ''} onChange={(e) => put({ machine_id: e.target.value || null, task_id: null, resolves_id: null })}>
+            <select id={id} value={f.machine_id ?? ''} onChange={(e) => move(e.target.value || null)}>
               {!f.machine_id && <option value="">Elegí la máquina</option>}
               {view.machines.map((m) => <option key={m.id} value={m.id}>{machineName(m)}{internal(m) && ` (${internal(m)})`}</option>)}
               {view.archived.filter((m) => m.id === event.machine_id).map((m) => <option key={m.id} value={m.id}>{machineName(m)} (archivada)</option>)}
             </select>)}</Field>
-          <div className="field"><span className="lab">Qué fue</span><div className="chips">{TYPES.map((t) => <Chip key={t} on={f.type === t} onClick={() => put({ type: t, severity: t === 'falla' ? f.severity ?? 1 : null })}>{TYPE_LABEL[t]}</Chip>)}</div></div>
+          <div className="field"><span className="lab">Qué fue</span><div className="chips">{LOG_TYPES.map((t) => <Chip key={t} on={f.type === t} onClick={() => put({ type: t, severity: t === 'falla' ? f.severity ?? 1 : null, ...sameFigure(f, t) })}>{typeLabel(t, u)}</Chip>)}</div></div>
           <Field label={f.type === 'falla' ? 'Qué le pasa' : 'Detalle'}>{(id) => <textarea id={id} rows={2} maxLength={300} value={f.title} onChange={(e) => put({ title: e.target.value })} />}</Field>
           {f.type === 'falla' && <div className="field"><span className="lab">Gravedad</span><div className="chips">{SEVERITY.map((s, i) => <Chip key={s} on={f.severity === i} onClick={() => put({ severity: i })}>{s}</Chip>)}</div></div>}
           <div className="two">
-            <Field label="Horómetro">{(id) => <NumberInput id={id} unit="h" value={f.reading == null ? null : Number(f.reading)} onChange={(reading) => put({ reading })} />}</Field>
-            {(f.type === 'horas' || f.worked != null) && <Field label="Horas trabajadas">{(id) => <NumberInput id={id} unit="h" value={f.worked == null ? null : Number(f.worked)} onChange={(worked) => put({ worked: worked || null })} />}</Field>}
+            <Field label={capitalize(METER[u].device)}>{(id) => <NumberInput id={id} unit={u} value={f.reading == null ? null : Number(f.reading)} onChange={(reading) => put({ reading })} />}</Field>
+            {(f.type === 'horas' || f.worked != null) && <Field label={METER[u].worked}>{(id) => <NumberInput id={id} unit={u} value={f.worked == null ? null : Number(f.worked)} onChange={(worked) => put({ worked: worked || null })} />}</Field>}
             {(f.type === 'comb' || f.liters != null) && <Field label="Litros">{(id) => <NumberInput id={id} unit="L" value={f.liters == null ? null : Number(f.liters)} onChange={(liters) => put({ liters: liters || null })} />}</Field>}
           </div>
           <Field label="Costo (opcional)">{(id) => <MoneyInput id={id} autoFocus={focus === 'cost'} cost={f.cost == null ? null : Number(f.cost)} currency={f.currency} onChange={(cost, currency) => put({ cost, currency })} />}</Field>
