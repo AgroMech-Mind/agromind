@@ -46,6 +46,14 @@ export async function trabar(page: Page) {
   });
   return () => page.evaluate(() => { (window as { soltar?: true }).soltar = true; });
 }
+/** La sesión guardada deja de servir, como después de mucho tiempo sin abrir la app. */
+export async function vencer(page: Page) {
+  await page.evaluate(() => {
+    const k = Object.keys(localStorage).find((x) => x.endsWith('-auth-token'))!;
+    localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!) as object, expires_at: 1, refresh_token: 'ya-no-sirve' }));
+  });
+  await page.reload();
+}
 export const alDia = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Al día' })).toBeVisible();
 /** La app instalada: con el service worker al mando, abre sin señal. */
 export const instalada = (page: Page) => page.waitForFunction(() => navigator.serviceWorker.controller !== null);

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { alDia, anotar, caja, CLAVE, entrar, ir, mirar } from './ayuda';
+import { alDia, anotar, caja, CLAVE, entrar, ir, mirar, vencer } from './ayuda';
 import { campo } from './datos';
 
 const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -102,14 +102,13 @@ test('la primera vez sin señal lo dice, y sigue cuando vuelve', async ({ page }
 test('si venció la sesión, al volver a entrar el campo abre sin esperar a la red y lo anotado se envía', async ({ page }) => {
   const c = await campo('El Ombú', { historia: false });
   await entrar(page, c.email); await alDia(page);
-  await page.evaluate(() => {
-    const k = Object.keys(localStorage).find((x) => x.endsWith('-auth-token'))!;
-    localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!) as object, expires_at: 1, refresh_token: 'ya-no-sirve' }));
-  });
-  await page.reload();
+  await vencer(page);
   await anotar(page, 'El Rojo no arranca');
   await boton(page, 'Volvé a entrar').click();
   await expect(page.getByText('No se perdió nada')).toBeVisible();
+  await page.reload(); // abrirla de nuevo explica lo mismo, con el correo ya escrito
+  await expect(page.getByText('No se perdió nada')).toBeVisible();
+  await expect(page.getByLabel('Correo')).toHaveValue(c.email);
   await page.route('**/rest/v1/memberships*', noContesta);
   await llenar(page, c.email);
   await expect(caja(page)).toBeVisible();

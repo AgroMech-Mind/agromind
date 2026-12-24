@@ -42,17 +42,20 @@ function set(s: Session): void { state = s; for (const fn of listeners) fn(); }
 
 const readProfile = (): Profile | null => { try { return JSON.parse(localStorage.getItem(PROFILE) ?? 'null') as Profile | null; } catch { return null; } };
 const hasSession = (): boolean => localStorage.getItem(SESSION_KEY) !== null;
+/** El correo de quien viene usando la app en este teléfono, para no escribirlo de nuevo. */
+export const lastEmail = (): string => readProfile()?.email ?? '';
+const AGAIN: Notice = { text: 'Volvé a entrar para enviar lo que anotaste. No se perdió nada.', tone: 'ok' };
 
 let opening = Promise.resolve();
 /** De a una por vez: si dos avisos llegan juntos, el segundo ya la encuentra abierta. */
 function open(profile: Profile): Promise<void> { return (opening = opening.catch(() => {}).then(() => openFarm(profile))); }
 
 async function openFarm(profile: Profile): Promise<void> {
-  if (known !== profile.userId) return; // la respuesta llegó cuando esa persona ya había salido
+  if (recovering || known !== profile.userId) return; // llegó cuando esa persona ya había salido, o está eligiendo otra contraseña
   const before = readProfile();
   if (before && before.userId !== profile.userId) localStorage.removeItem(DRAFT); // era de otra persona
   localStorage.setItem(PROFILE, JSON.stringify(profile));
-  if (!profile.org) { set({ step: 'campo', profile }); return; }
+  if (!profile.org) { close(); set({ step: 'campo', profile }); return; }
   const org = profile.org;
   if (state.step === 'lista' && state.profile.userId === profile.userId && state.profile.org.id === org.id) {
     set({ ...state, profile: { ...profile, org } });
@@ -64,9 +67,10 @@ async function openFarm(profile: Profile): Promise<void> {
   try { store = await Store.open(`agromind-${profile.userId}-${org.id}`); } catch (e) {
     // El teléfono no deja abrir lo guardado (sin espacio, o el navegador perdió la conexión con su memoria).
     console.error(e);
-    if (known === profile.userId) set({ step: 'sin-memoria' });
+    if (!recovering && known === profile.userId) set({ step: 'sin-memoria' });
     return;
   }
+  if (recovering) { store.close(); return; }
   if (known !== profile.userId) { store.close(); await LocalDb.remove(store.name); return; }
   const sync = new Sync(store, remote(org.id), (entry, r) => interpreted(store, entry, r));
   set({ step: 'lista', profile: { ...profile, org }, store, sync });
@@ -104,21 +108,24 @@ function brokenLink(): Notice | undefined {
 }
 
 export async function start(): Promise<void> {
-  const notice = brokenLink();
   const profile = readProfile();
+  // Con el campo en el teléfono y sin sesión: venció la última vez que se usó.
+  const notice = brokenLink() ?? (profile?.org && !hasSession() ? AGAIN : undefined);
   if (profile?.org && hasSession()) { known = profile.userId; await open(profile); }
   supabase.auth.onAuthStateChange((event, s) => {
     // supabase-js pide no esperar otras llamadas suyas dentro de este aviso.
     setTimeout(() => {
       if (event === 'PASSWORD_RECOVERY') { recovering = true; close(); set({ step: 'clave-nueva' }); return; }
-      if (recovering && event !== 'SIGNED_OUT') return;
       if (event === 'SIGNED_OUT') {
         if (leaving) return; // signOut avisa cuando termina de borrar
-        known = null;
+        known = null; recovering = false;
         if (state.step !== 'lista') set({ step: 'entrar', notice });
         else void state.sync.run(); // venció la sesión: se sigue anotando y la app avisa que hay que volver a entrar
         return;
       }
+      // Ya eligió la contraseña, en esta pestaña o en otra: sigue como cualquiera que entra.
+      if (recovering && s && event === 'USER_UPDATED') { recovering = false; set({ step: 'cargando' }); }
+      if (recovering) return;
       if (!s) { if (!hasSession() && state.step !== 'lista') set({ step: 'entrar', notice }); return; }
       if (event === 'TOKEN_REFRESHED' || (known === s.user.id && state.step === 'lista' && event === 'SIGNED_IN')) {
         if (state.step === 'lista' && state.sync.current() === 'sin-sesion') void state.sync.run();
@@ -133,7 +140,7 @@ export async function start(): Promise<void> {
 export const retry = (): void => { if (state.step === 'sin-conexion') { const { user } = state; set({ step: 'cargando' }); void identify(user); } };
 
 /** Para volver a entrar sin perder lo que está en el teléfono. */
-export function askSignIn(): void { close(); set({ step: 'entrar', notice: { text: 'Volvé a entrar para enviar lo que anotaste. No se perdió nada.', tone: 'ok' } }); }
+export function askSignIn(): void { close(); set({ step: 'entrar', notice: AGAIN }); }
 
 export async function createFarm(name: string): Promise<void> {
   if (state.step !== 'campo') return;
@@ -149,13 +156,10 @@ export async function renameFarm(name: string): Promise<void> {
   await open({ ...profile, org: { id: profile.org.id, name } });
 }
 
+/** Guarda la contraseña elegida. Lo que sigue llega con el aviso USER_UPDATED, igual que a las otras pestañas. */
 export async function finishRecovery(password: string): Promise<void> {
-  const { data, error } = await supabase.auth.updateUser({ password });
+  const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
-  recovering = false;
-  known = data.user.id;
-  set({ step: 'cargando' });
-  await identify(data.user);
 }
 
 /** Sale y borra del teléfono todo lo de esa cuenta. La pantalla para entrar aparece recién cuando ya no queda nada. */

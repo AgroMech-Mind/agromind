@@ -3,22 +3,22 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../../data/remote';
 import { Gate } from '../parts/gate';
 import { Button, Field } from '../parts/kit';
-import { explain, finishRecovery, session, signOut, type Notice } from '../session';
+import { explain, finishRecovery, lastEmail, session, signOut, type Notice } from '../session';
 
 type Mode = 'entrar' | 'crear' | 'olvide';
 const here = (): string => `${location.origin}${location.pathname}`;
 /** Con teclado y mouse se puede escribir apenas abre. En el teléfono no: el teclado taparía la pantalla antes de que alguien la mire. */
 const typing = matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-function Password({ id, value, onChange, fresh }: { id: string; value: string; onChange: (v: string) => void; fresh: boolean }) {
+function Password({ id, value, onChange, fresh, focus }: { id: string; value: string; onChange: (v: string) => void; fresh: boolean; focus?: boolean }) {
   const [show, setShow] = useState(false);
-  return <span className="unit"><input id={id} type={show ? 'text' : 'password'} required minLength={fresh ? 8 : undefined} autoComplete={fresh ? 'new-password' : 'current-password'} value={value} onChange={(e) => onChange(e.target.value)} />
+  return <span className="unit"><input id={id} type={show ? 'text' : 'password'} required minLength={fresh ? 8 : undefined} autoComplete={fresh ? 'new-password' : 'current-password'} autoFocus={focus} value={value} onChange={(e) => onChange(e.target.value)} />
     <button type="button" className="show" aria-pressed={show} onClick={() => setShow(!show)}>{show ? 'Ocultar' : 'Ver'}</button></span>;
 }
 
 export function AuthScreen({ notice }: { notice?: Notice }) {
   const [mode, setMode] = useState<Mode>(() => (location.hash.includes('crear') ? 'crear' : 'entrar'));
-  const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [busy, setBusy] = useState('');
+  const [email, setEmail] = useState(lastEmail), [password, setPassword] = useState(''), [busy, setBusy] = useState('');
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   const change = (m: Mode) => { setMode(m); setMessage(null); };
   // Si la sesión cambia y sigue esta pantalla (se salió desde otra pestaña), el botón vuelve a andar.
@@ -57,9 +57,9 @@ export function AuthScreen({ notice }: { notice?: Notice }) {
       {notice && mode === 'entrar' && <p className={`note ${notice.tone}`} role="status">{notice.text}</p>}
       {mode !== 'entrar' && <p className="mu">{mode === 'crear' ? 'Con un correo y una contraseña alcanza. En dos minutos estás anotando.' : 'Te mandamos un enlace a tu correo para elegirla.'}</p>}
       <form onSubmit={(e) => void submit(e)}>
-        <Field label="Correo">{(id) => <input id={id} type="email" required autoComplete={mode === 'crear' ? 'email' : 'username'} inputMode="email" autoCapitalize="none" autoFocus={typing} value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+        <Field label="Correo">{(id) => <input id={id} type="email" required autoComplete={mode === 'crear' ? 'email' : 'username'} inputMode="email" autoCapitalize="none" autoFocus={typing && !email} value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         {mode !== 'olvide' && <Field label="Contraseña" hint={mode === 'crear' ? 'Al menos 8 caracteres.' : undefined}>{(id) => <>
-          <Password id={id} value={password} onChange={setPassword} fresh={mode === 'crear'} />
+          <Password id={id} value={password} onChange={setPassword} fresh={mode === 'crear'} focus={typing && !!email} />
           {mode === 'entrar' && <Button kind="link" className="forgot" onClick={() => change('olvide')}>Me olvidé la contraseña</Button>}
         </>}</Field>}
         <p role="alert" className={message ? `note ${message.bad ? 'er' : 'ok'}` : 'sr'}>{message?.text}</p>
@@ -74,7 +74,7 @@ export function NewPasswordScreen() {
   const [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setError('');
-    try { await finishRecovery(password); } catch (x) { setError(explain(x)); } finally { setBusy(false); }
+    try { await finishRecovery(password); } catch (x) { setError(explain(x)); setBusy(false); }
   }
   return (
     <Gate title="Elegí tu contraseña nueva">
