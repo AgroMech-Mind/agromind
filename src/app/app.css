@@ -87,6 +87,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--pr); outlin
 .cap textarea::placeholder { color: var(--deep-mu); } .cap textarea:focus { outline-color: #B7D94B; } .cap :focus-visible, .cap label:focus-within { outline-color: #B7D94B; }
 .cap label:focus-within { outline: 3px solid #B7D94B; outline-offset: 2px; }
 .cap-b { display: flex; gap: 8px; margin-top: 10px; } .cap-b .btn { min-height: 60px; } .cap-b .big { flex: 1; min-width: 0; padding: 8px 10px; } .cap-b .ghost { flex: none; padding: 8px 14px; position: relative; cursor: pointer; }
+/* En el teléfono, con algo escrito, «Foto» deja lugar para «Guardar»: queda el ícono, y el nombre para quien usa lector de pantalla. */
+@media (max-width: 480px) { .cap-b.ready label span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 345px) { .cap-b.ready .big .ico { display: none; } }
 .cap-h:empty { display: none; } .cap-h { margin-top: 10px; color: var(--deep-mu); font-size: 15px; }
 .cap.live textarea { border-color: #B7D94B; } .cap.live .big { animation: beat 1.4s ease-in-out infinite; }
 @keyframes beat { 50% { box-shadow: 0 0 0 8px rgb(183 217 75 / 22%); } }

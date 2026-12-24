@@ -100,3 +100,13 @@ test('corregir y sumar el costo', async ({ page }) => {
   await alDia(page);
   await expect.poll(async () => (await guardados())[0]).toMatchObject({ type: 'mant', cost: 180000, title: 'Le cambié la batería' });
 });
+
+test('«Guardar» entra en su botón en un teléfono angosto', async ({ page }) => {
+  const seSale = () => page.getByRole('button', { name: 'Guardar', exact: true }).evaluate((b) => b.scrollWidth - b.clientWidth);
+  await page.getByLabel('Contá qué pasó').fill('El Rojo no arranca');
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await seSale(), `con ${width} de ancho`).toBe(0);
+  }
+  await expect(page.getByLabel('Foto', { exact: true })).toBeAttached(); // sin el texto a la vista, sigue teniendo nombre
+});

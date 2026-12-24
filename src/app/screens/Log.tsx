@@ -119,7 +119,7 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
               <li key={e.id}><TypeIcon e={e} /><span><b>{m ? machineName(m) : '¿Qué máquina?'}</b> {[e.doubt ? `¿${typeText(e).toLowerCase()}?` : typeText(e), ...amountsOf(e)].join(' · ')}{e.task_id && ' · cumple lo programado'}{e.resolves_id && ' · resuelve una falla'}</span></li>); })}
           </ul>
         )}
-        <div className="cap-b">
+        <div className={ready ? 'cap-b ready' : 'cap-b'}>
           {hearing ? <>
             <Button kind="lime" className="big" icon="check" onClick={dictate}>Listo, guardar</Button>
             <Button kind="ghost" onClick={cancel}>Cancelar</Button>
