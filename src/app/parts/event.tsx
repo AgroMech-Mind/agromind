@@ -1,7 +1,8 @@
-import { candidatesFor, tellsMore } from '../../lib/reader';
-import { amountsOf, day, machineName, meter, number, plural, time, unitIn } from '../../lib/format';
+/** Lo que se acaba de anotar: cómo quedó, y lo que falte confirmar. */
+import { ago, date, machineName, meter, number, unitIn } from '../../lib/format';
 import { correct, hoursBefore, suggestions, voidEntry } from '../../lib/log';
-import { METER, typeLabel } from '../../lib/meter';
+import { typeLabel } from '../../lib/meter';
+import { candidatesFor, tellsMore } from '../../lib/reader';
 import type { LogEvent, LogType } from '../../lib/types';
 import { useApp } from '../context';
 import { usePhoto } from '../photos';
@@ -11,11 +12,6 @@ import { Amounts, Badge, Button, Chip, TypeIcon, typeText, typeTone } from './ki
 import { MachineChip } from './machine';
 
 export const LOG_TYPES: LogType[] = ['falla', 'mant', 'comb', 'horas', 'pend', 'nota'];
-
-export function useMachineName(): (id: string | null) => string {
-  const { view } = useApp();
-  return (id) => { const m = id ? view.data.machines.get(id) : undefined; return m ? machineName(m) : 'Sin máquina'; };
-}
 
 /** Un evento con todo lo que quede por confirmar. */
 export function EventBlock({ e }: { e: LogEvent }) {
@@ -64,7 +60,7 @@ export function EventBlock({ e }: { e: LogEvent }) {
         <TypeIcon e={e} />
         <div>
           <b>{machine ? machineName(machine) : 'Falta la máquina'}</b>
-          <div className="ev-m">{!e.doubt && <Badge tone={typeTone(e)}>{typeText(e, u)}</Badge>}<Amounts e={e} u={u} /></div>
+          <div className="ev-m">{!e.doubt && <Badge tone={typeTone(e)}>{typeText(e, u)}</Badge>}<span className="ev-d">{date(e.occurred_at)} <i>({ago(e.occurred_at, view.now)})</i></span><Amounts e={e} u={u} /></div>
         </div>
       </div>
       {(e.type !== 'horas' || tellsMore(e.title, machine)) && <p className="ev-t">{e.title}</p>}
@@ -77,11 +73,11 @@ export function EventBlock({ e }: { e: LogEvent }) {
           <div className="chips"><Chip onClick={() => set({ reading_ok: true })}>Está bien, usarla</Chip><Chip onClick={() => app.edit(e)}>Corregir el número</Chip></div>
         </div>
       )}
-      {taskTitle && <p className="tied ok"><Icon name="check" />Cumple «{taskTitle}»{task?.dueHours != null && <>. El próximo, a {km ? 'los' : 'las'} {meter(task.dueHours, u)}</>}{task?.dueHours == null && task?.dueDate && <>. El próximo, el {day(task.dueDate)}</>}</p>}
-      {solved && <p className="tied ok"><Icon name="check" /><span>Resuelve «{solved.title}» <button type="button" className="inline" onClick={() => set({ resolves_id: null })}>No era eso</button></span></p>}
+      {taskTitle && <p className="tied ok"><Icon name="check" />Cumple «{taskTitle}»{task?.dueHours != null && <>. El próximo, a {km ? 'los' : 'las'} {meter(task.dueHours, u)}</>}{task?.dueHours == null && task?.dueDate && <>. El próximo, el {date(task.dueDate)}</>}</p>}
+      {solved && <p className="tied ok"><Icon name="check" /><span>{solved.type === 'falla' ? 'Arregla' : 'Cumple'} «{solved.title}», del {date(solved.occurred_at)} <button type="button" className="inline" onClick={() => set({ resolves_id: null })}>No era eso</button></span></p>}
       {maybe.task && <div className="ask"><p className="ask-q">¿Con esto quedó hecho «{maybe.task.title}»?</p><div className="chips"><Chip onClick={() => set({ task_id: maybe.task!.id })}>Sí, quedó hecho</Chip></div></div>}
-      {maybe.issue && <div className="ask"><p className="ask-q">¿Quedó {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'} «{maybe.issue.title}»?</p><div className="chips">
-        <Chip onClick={() => set({ resolves_id: maybe.issue!.id, ...(e.type === 'nota' ? { type: 'mant' } : {}) })}>Sí, {maybe.issue.type === 'falla' ? 'resuelta' : 'hecho'}</Chip></div></div>}
+      {maybe.issue && <div className="ask"><p className="ask-q">¿Quedó {maybe.issue.type === 'falla' ? 'arreglada' : 'hecho'} «{maybe.issue.title}», del {date(maybe.issue.occurred_at)}?</p><div className="chips">
+        <Chip onClick={() => set({ resolves_id: maybe.issue!.id, ...(e.type === 'nota' ? { type: 'mant' } : {}) })}>Sí, {maybe.issue.type === 'falla' ? 'arreglada' : 'hecho'}</Chip></div></div>}
       <div className="ev-a">
         <Button kind="soft" onClick={() => app.edit(e)}>Corregir</Button>
         {e.type === 'mant' && e.cost == null && !e.doubt && !unclear && <Button kind="soft" onClick={() => app.edit(e, 'cost')}>Agregar costo</Button>}
@@ -123,29 +119,3 @@ function Photo({ path }: { path: string }) {
   return url ? <a href={url} target="_blank" rel="noreferrer" className="ph"><img src={url} alt="Foto del registro" /></a> : <span className="ph" />;
 }
 export const Photos = ({ paths }: { paths: readonly string[] }) => <div className="photos">{paths.map((p) => <Photo key={p} path={p} />)}</div>;
-
-/** Un renglón del historial. */
-export function EventRow({ e, machine = true, date = false }: { e: LogEvent; machine?: boolean; date?: boolean }) {
-  const { view, edit } = useApp(), name = useMachineName(), m = view.data.machines.get(e.machine_id ?? ''), u = unitIn(e, m);
-  const photos = e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length : 0;
-  const missing = e.doubt || !e.machine_id || view.unclear.has(e.id) ? 'Falta completar' : !e.reading_ok ? `Revisar ${u === 'km' ? 'los kilómetros' : 'las horas'}` : null;
-  // A la derecha va lo más importante (el costo, los litros o las horas); lo demás acompaña abajo.
-  const amounts = amountsOf(e.reading_ok ? e : { ...e, reading: null }, u), main = amounts.pop();
-  return (
-    <button type="button" className="row" onClick={() => edit(e)}>
-      <TypeIcon e={e} />
-      <span className="row-t">
-        <span>{e.type !== 'horas' || tellsMore(e.title, m) ? e.title : e.reading != null ? METER[u].reading : METER[u].worked}</span>
-        <small>{[machine && name(e.machine_id), ...amounts, photos && plural(photos, 'foto'), date ? day(e.occurred_at, view.now) : time(e.occurred_at)].filter(Boolean).join(' · ')}{missing && <em> · {missing}</em>}</small>
-      </span>
-      {main && <span className="amounts">{main}</span>}
-    </button>
-  );
-}
-
-/** Eventos agrupados por día. */
-export function Timeline({ events, machine = true }: { events: LogEvent[]; machine?: boolean }) {
-  const { view } = useApp(), groups: { label: string; list: LogEvent[] }[] = [];
-  for (const e of events) { const label = day(e.occurred_at, view.now), last = groups.at(-1); if (last?.label === label) last.list.push(e); else groups.push({ label, list: [e] }); }
-  return <>{groups.map((g) => <div key={g.label} className="day"><h3>{g.label}</h3><div className="rows">{g.list.map((e) => <EventRow key={e.id} e={e} machine={machine} />)}</div></div>)}</>;
-}

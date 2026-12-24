@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, entrar, mirar } from './ayuda.ts';
+import { alDia, entrar, hace, ir, mirar } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 /** Un reconocimiento de voz de mentira, que se comporta como el de Chrome. Cada vez dice lo que sigue; una lista son sus versiones de lo mismo. */
@@ -30,7 +30,7 @@ test('un toque, hablar y queda guardado', async ({ page }) => {
   await voz(page, 'el Rojo se quedó sin frenos');
   const c = await campo('Los Álamos', { historia: false });
   await entrar(page, c.email);
-  await page.getByRole('button', { name: 'Hablar' }).click();
+  await page.getByRole('button', { name: 'Hablar' }).click(); // en el inicio, sin pasar antes por Registrar
   await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
   await expect(page.getByText('«el Rojo se quedó sin frenos»')).toBeVisible();
   await alDia(page);
@@ -56,13 +56,27 @@ test('aunque el dictado escriba mal la marca, va a su máquina y después cierra
   await page.getByRole('button', { name: 'Hablar' }).click();
   await expect(ultimo.getByText('Cambio de embrague', { exact: true })).toBeVisible();
   await expect(ultimo.getByText('Pauny EVO 280')).toBeVisible();
-  await expect(ultimo.getByText('Resuelve «Se rompió el embrague»')).toBeVisible();
+  await expect(ultimo.getByText(`Arregla «Se rompió el embrague», del ${hace(0)}`)).toBeVisible();
   await alDia(page);
   const { data } = await c.db.from('events').select('id,type,title,machine_id,resolves_id,doubt').neq('type', 'registro').order('created_at');
   expect(data).toMatchObject([
     { type: 'falla', title: 'Se rompió el embrague', machine_id: pauny.id, resolves_id: null, doubt: false },
     { type: 'mant', title: 'Cambio de embrague', machine_id: pauny.id, resolves_id: data![0]!.id, doubt: false },
   ]);
+});
+
+test('en Registrar, el micrófono de la barra también escucha; desde otra pantalla solo lleva', async ({ page }) => {
+  await voz(page, 'el Rojo no arranca');
+  const c = await campo('Los Álamos', { historia: false });
+  await entrar(page, c.email);
+  await ir(page, 'Registrar');
+  await expect(page.getByLabel('Contá qué pasó')).toBeVisible();
+  await mirar(page);
+  await expect(page.getByText('Guardado', { exact: true })).toHaveCount(0);
+  await ir(page, 'Registrar');
+  await expect(page.getByText('«el Rojo no arranca»')).toBeVisible();
+  await alDia(page);
+  expect((await c.db.from('entries').select('source').eq('source', 'voz')).data).toHaveLength(1);
 });
 
 test('de lo que oyó el teléfono, sirve la versión que nombra una máquina', async ({ page }) => {

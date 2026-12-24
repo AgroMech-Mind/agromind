@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, entrar, FOTO } from './ayuda.ts';
+import { alDia, anotar, entrar, FOTO, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 // La IA la hace tests/claude-falso.mjs, a través de la función real.
@@ -23,6 +23,7 @@ test('lo dudoso se guarda al toque y la IA lo completa después', async ({ page 
 test('la foto del horómetro actualiza las horas de la máquina', async ({ page }) => {
   const c = await campo('Los Álamos', { historia: false });
   await entrar(page, c.email);
+  await ir(page, 'Registrar');
   await page.getByRole('button', { name: 'El Rojo', exact: true }).click();
   await page.getByLabel(/Elegir de la galería/).locator('input').setInputFiles(FOTO);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();

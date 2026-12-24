@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, entrar, FOTO, instalada, ir } from './ayuda.ts';
+import { alDia, anotar, entrar, FOTO, hace, inicio, instalada, ir, renglon } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('sin señal abre, anota con foto y no pierde nada; cuando vuelve la señal, sube solo', async ({ page, context }) => {
@@ -10,6 +10,9 @@ test('sin señal abre, anota con foto y no pierde nada; cuando vuelve la señal,
 
   await context.setOffline(true);
   await page.reload();
+  await expect(inicio(page)).toBeVisible();
+  await expect(renglon(page, /^Máquinas al/, 'El Rojo')).toContainText('Operativa');
+  await ir(page, 'Registrar');
   await page.getByLabel(/Elegir de la galería/).locator('input').setInputFiles(FOTO);
   await expect(page.getByAltText('Foto para guardar')).toBeVisible();
   await anotar(page, 'El Rojo no arranca');
@@ -20,7 +23,9 @@ test('sin señal abre, anota con foto y no pierde nada; cuando vuelve la señal,
   await page.reload();
   await expect(page.getByRole('button', { name: /No arranca/ })).toBeVisible();
   await ir(page, 'Atender');
-  await expect(page.getByRole('article').filter({ hasText: /No arranca.*El Rojo.*hoy · 1 foto/ })).toBeVisible();
+  await expect(renglon(page, 'Fallas sin arreglar', 'No arranca')).toContainText(new RegExp(`${hace(0)}hoy.*El Rojo.*1 foto`));
+  await ir(page, 'Máquinas');
+  await expect(renglon(page, /^Máquinas al/, 'El Rojo')).toContainText(`Falla críticaNo arrancadesde ${hace(0)}`);
   expect((await c.db.from('events').select('id').neq('type', 'registro')).data).toHaveLength(0);
 
   await context.setOffline(false);

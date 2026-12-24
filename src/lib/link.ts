@@ -41,6 +41,30 @@ export function works(title: string): boolean {
   return WORKING.test(t) && !/\b(no|todavia|casi|falta|cuando|hasta)\b/.test(t);
 }
 
+/** «La cambié», «ya lo arreglamos», «se arregló con un parche», «quedó reparada»: lo que se nombra es lo que se venía contando. «Lo engrasé» es la máquina. */
+const IT = [
+  /^\s*(?:y )?(?:ya )?(?:se )?(?:la|lo|las|los) (?:(?:volvi|volvimos|mande|mandamos) a |hice |hicimos )?(?:cambi|reempl|arregl|repar(?!t)|solucion|sold|emparch|renov|ajust|apret|destap|saqu|puse|pusi)/,
+  /^\s*(?:y )?(?:ya )?se (?:le )?(?:arregl|repar(?!t)|solucion)[a-z]*(?![a-z]| (?:el|la|los|las|un|una) )/,
+];
+/** «Rotura de manguera 1/12, arreglada 3/12». */
+const DONE = /^\s*(?:y )?(?:ya )?(?:(?:quedo|quedaron|esta|estan|fue) )?(?:arreglad|reparad|solucionad|cambiad|reemplazad)[oa]s?\b/;
+/** «Ayer vino el mecánico y…», «lo llevé al taller y…»: quién lo hizo o dónde. Lo que se hizo viene después. */
+const WHO = '(?:mecanicos?|tecnicos?|gomeros?|electricistas?|torneros?|herreros?|soldador(?:es)?|taller(?:es)?|gomeria|torneria|herreria|rectificadora|concesionari[oa]|agencia)';
+const VISIT = `^\\s*(?:(?:y|e|pero|entonces|despues|luego|recien|hoy|ayer|ya)\\s+)*(?:(?:vino|vinieron|llego|llegaron|paso|aparecio)\\s+(?:el|la|los|un|una|unos)|(?:(?:me|nos|se)\\s+)?(?:(?:la|lo|las|los|le|les)\\s+)?(?:llev|mand|llam)(?:e|o|amos|aron)\\s+(?:al?(?:\\s+(?:la|los|un|una))?|un|una))\\s+(?:[a-z]+\\s+(?:de\\s+(?:la\\s+)?|del\\s+))?${WHO}(?:\\s+(?:de|del|en)(?:\\s+(?!y\\s)[a-z]+){1,3})?`;
+const VISIT_ONLY = new RegExp(`${VISIT}\\s*$`), VISIT_FIRST = new RegExp(`${VISIT}\\s*(?:,|y|que)?\\s+`);
+/** ¿Dice solo que vino el mecánico, o que se llevó al taller? */
+export const visits = (t: string): boolean => VISIT_ONLY.test(t);
+
+/** ¿Este trabajo es el arreglo de la falla que se acaba de contar? «Pierde aceite y arreglé la rueda»: no. `vague`: no se sabe si es un trabajo. */
+export function fixesIt(work: string, failure: string, vague = false): boolean {
+  work = work.replace(VISIT_FIRST, '');
+  if (DONE.test(work) || (!vague && IT.some((x) => x.test(work)))) return true;
+  if (vague) return false;
+  if (!/\b(arregl|repar(?!t)|solucion)/.test(work)) return false;
+  const mine = parts(work), theirs = parts(failure);
+  return shares(mine.strong, theirs.strong) > 0 || shares(mine.weak, theirs.weak) > 0 || (!mine.strong.size && !mine.weak.size);
+}
+
 export interface Link<T> { target: T; sure: boolean }
 
 /** El mantenimiento programado que cumple este trabajo. */

@@ -1,19 +1,20 @@
-/** Las máquinas del campo y cómo está cada una. */
+/** El inicio: toda la maquinaria del campo y cómo está hoy cada una. */
 import { useMemo, useState } from 'react';
 import type { Change } from '../../data/store';
-import { readFleet, type NewMachine } from '../../lib/fleet';
-import { machineDetail, machineName, meter, plural } from '../../lib/format';
+import type { MachineState } from '../../lib/derive';
+import { BRAND_NAMES, readFleet, type NewMachine } from '../../lib/fleet';
+import { date, dueCell, dueText, internal, machineDetail, machineName, meter, plural } from '../../lib/format';
 import { METER, unitOf } from '../../lib/meter';
-import { plain } from '../../lib/text';
-import { CATEGORIES, WITHOUT_METER, type Machine } from '../../lib/types';
+import { fleet, fleetFinds, sorted, type FleetRow, type FleetSort } from '../../lib/sheet';
+import { CATEGORIES, type Machine } from '../../lib/types';
 import { useApp } from '../context';
+import { Grid, all, type Col } from '../parts/grid';
+import { cash } from '../parts/history';
 import { Icon } from '../parts/icons';
-import { Badge, Button, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
-import { MachineIcon, MachineTile } from '../parts/machine';
+import { Button, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
+import { MachineIcon, STATE } from '../parts/machine';
+import { NARROW, PHONE, SIDE, TABLET, WIDE, useRoom } from '../room';
 import { go, swap, useRoute } from '../router';
-import { BRAND_NAMES } from '../../lib/fleet';
-
-export const STATE = { critica: ['er', 'Falla crítica'], revisar: ['wn', 'Para revisar'], operativa: ['ok', 'Operativa'] } as const;
 
 export function machineRow(org: string, m: NewMachine, now = new Date()): Machine {
   return { id: crypto.randomUUID(), org_id: org, archived: false, serial: null, ...m, hours: m.base_hours, created_at: now.toISOString() };
@@ -22,39 +23,70 @@ export function machineRow(org: string, m: NewMachine, now = new Date()): Machin
 export const machineChanges = (org: string, list: NewMachine[], now = Date.now()): Change[] =>
   list.map((m, i) => ({ kind: 'insert', table: 'machines', row: machineRow(org, m, new Date(now + i)) }));
 
+const SORT: [FleetSort, string][] = [['nombre', 'Máquina'], ['estado', 'Estado'], ['proximo', 'Próximo mantenimiento'], ['horas', 'Horas'], ['ultimo', 'Último registro'], ['gasto', 'Gastado']];
+const STATES = ['critica', 'revisar', 'operativa'] as const;
+
+/** Toda la maquinaria y cómo está hoy: un renglón por máquina, y al tocarlo se abre su hoja. */
 export function MachinesScreen() {
-  const { view } = useApp(), route = useRoute();
-  const [q, setQ] = useState(''), [old, setOld] = useState(false);
-  const adding = route.query.has('agregar'), t = plain(q.trim());
-  const list = view.machines.filter((m) => !t || plain([m.nickname, m.brand, m.model, m.category, m.internal_code].join(' ')).includes(t));
+  const { view } = useApp(), route = useRoute(), side = useRoom() >= SIDE, add = () => swap('maquinas?agregar=1');
+  const [q, setQ] = useState(''), [old, setOld] = useState(false), [chosen, setOnly] = useState<MachineState | null>(null), [by, setBy] = useState<FleetSort>('estado');
+  const rows = useMemo(() => fleet(view), [view]), retired = useMemo(() => fleet(view, view.archived), [view]);
+  const count = (s: MachineState) => rows.filter((r) => r.state === s).length, only = chosen && count(chosen) ? chosen : null;
+  const list = sorted(rows.filter((r) => (!only || r.state === only) && (!q.trim() || fleetFinds(r, q))), by), adding = route.query.has('agregar');
   return (
     <>
-      <header className="head"><h1>Máquinas</h1><Button icon="plus" onClick={() => swap('maquinas?agregar=1')}>Agregar</Button></header>
-      {view.machines.length > 6 && <label className="search"><Icon name="search" /><input type="search" placeholder="Buscar" aria-label="Buscar una máquina" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
-      {!view.machines.length && <Empty icon="tractor" title="Todavía no cargaste máquinas"><p>Podés escribirlas todas juntas, una por renglón.</p><Button icon="plus" onClick={() => swap('maquinas?agregar=1')}>Agregar máquinas</Button></Empty>}
-      <div className="grid">{list.map((m) => <MachineCard key={m.id} m={m} />)}</div>
-      {t && !list.length && <p className="mu">No hay ninguna que diga «{q}».</p>}
-      {view.archived.length > 0 && <Section title="Archivadas" count={view.archived.length} action={<Button kind="link" onClick={() => setOld(!old)}>{old ? 'Ocultar' : 'Ver'}</Button>}>{old && <div className="grid">{view.archived.map((m) => <MachineCard key={m.id} m={m} />)}</div>}</Section>}
+      {/* En el teléfono la solapa «Todas» ya hace de título: ese lugar es para las máquinas. */}
+      <header className="home"><h1 className={side ? undefined : 'sr'}>Máquinas</h1>
+        {rows.length > 0 && <div className="states" role="group" aria-label="Ver según el estado">
+          {STATES.map((s) => { const [tone, one, many] = STATE[s], n = count(s); return (
+            <button key={s} type="button" className={n ? tone : 'none'} aria-pressed={only === s} disabled={!n} onClick={() => setOnly(only === s ? null : s)}><b>{n}</b><span>{n === 1 ? one : many}</span></button>); })}
+        </div>}
+        {side && rows.length > 0 && <Button kind="soft" icon="plus" onClick={add}>Agregar máquina</Button>}
+      </header>
+      {!rows.length && <Empty icon="tractor" title="Todavía no cargaste máquinas"><p>Podés escribirlas todas juntas, una por renglón.</p><Button icon="plus" onClick={add}>Agregar máquinas</Button></Empty>}
+      {rows.length > 0 && <>
+        {rows.length > 8 && <label className="search"><Icon name="search" /><input type="search" placeholder="Buscar" aria-label="Buscar una máquina" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
+        {list.length > 0 ? <FleetTable rows={list} label={`Máquinas al ${date(view.now)}`} by={by} onSort={setBy} /> : <p className="mu">No hay ninguna que diga «{q}».</p>}
+        {!side && <Button kind="soft" icon="plus" className="wide" onClick={add}>Agregar máquina</Button>}
+      </>}
+      {retired.length > 0 && <Section title="Archivadas" count={retired.length} action={<Button kind="link" onClick={() => setOld(!old)}>{old ? 'Ocultar' : 'Ver'}</Button>}>{old && <FleetTable rows={retired} label="Máquinas archivadas" archived />}</Section>}
       {adding && <AddSheet onClose={() => swap('maquinas')} />}
     </>
   );
 }
 
-function MachineCard({ m }: { m: Machine }) {
-  const { view } = useApp(), h = view.hours.get(m.id) ?? 0, [tone, label] = STATE[view.state.get(m.id) ?? 'operativa'];
-  const own = view.issues.filter((i) => i.machine_id === m.id), failures = own.filter((i) => i.type === 'falla').length, todo = own.length - failures;
-  const due = view.tasks.filter((t) => t.task.machine_id === m.id && t.state !== 'al-dia').length;
-  return (
-    <a href={`#/maquinas/${m.id}`} className="card mac">
-      <MachineTile m={m} tone={m.archived ? 'ok' : tone} />
-      <span className="mac-t">
-        <b>{machineName(m)}</b>
-        <small>{[machineDetail(m), h > 0 ? meter(h, unitOf(m)) : WITHOUT_METER.has(m.category) ? '' : `Sin ${METER[unitOf(m)].name.toLowerCase()}`].filter(Boolean).join(' · ')}</small>
-        {!m.archived && <span className="mac-f"><Badge tone={tone}>{label}</Badge>
-          <small>{[failures && plural(failures, 'falla'), todo && plural(todo, 'pendiente'), due && plural(due, 'mantenimiento')].filter(Boolean).join(' · ')}</small></span>}
-      </span>
-    </a>
-  );
+function FleetTable({ rows, label, by, onSort, archived = false }: { rows: readonly FleetRow[]; label: string; by?: FleetSort; onSort?: (s: FleetSort) => void; archived?: boolean }) {
+  const { view } = useApp(), room = useRoom(), phone = room < TABLET;
+  const sort = (s: FleetSort) => onSort && { on: by === s, run: () => onSort(s) }, head = (s: FleetSort) => SORT.find(([k]) => k === s)![1];
+  const hours = (r: FleetRow) => (r.hours > 0 ? meter(r.hours, unitOf(r.m)) : null);
+  const [name, state, coming, use, last, spent] = (room >= WIDE ? [21, 23, 20, 11, 14, 11] : room >= TABLET ? [30, 30, 24, 16] : room >= PHONE ? [38, 36, 26] : [48, 52]).map((n) => `${n}%`);
+  /** Por qué está así y desde cuándo. */
+  const why = ({ issue, overdue, failures, chores }: FleetRow) => {
+    const more = [failures > 1 && `y ${plural(failures - 1, 'falla')} más`, chores > 0 && plural(chores, 'pendiente')].filter(Boolean).join(' · ');
+    return <>{issue ? <small>{issue.title}<span className="br">desde {date(issue.occurred_at)}</span></small> : overdue && <small>{overdue.task.title}<span className="br">{overdue.by === 'fecha' ? `venció ${date(overdue.dueDate!)}` : dueText(overdue, view.now).main.toLowerCase()}</span></small>}{more && <small>{more}</small>}</>;
+  };
+  const next = ({ next: t }: FleetRow) => {
+    if (!t) return <small>Sin programar</small>;
+    const [when, note] = dueCell(t, view.now), tone = t.state === 'vencido' ? 'av' : t.state === 'pronto' ? 'wn' : undefined;
+    return <><span className="clip">{phone ? t.task.title.replace(/(.)\s*\(.*\)$/, '$1') : t.task.title}</span><small className={tone}>{t.hoursLeft != null && t.hoursLeft > 0 && t.by === 'horas' ? <>Faltan {meter(t.hoursLeft, t.unit)}<span className="br">{when === 'Sin fecha' ? '' : `cerca del ${when}`}</span></> : <>{when} {note}</>}</small></>;
+  };
+  /** En el teléfono, lo que marca va abajo del nombre, al lado del dibujo. */
+  const short = (r: FleetRow) => <>
+    <a href={`#/maquinas/${r.m.id}`} className="open">{machineName(r.m)}</a>{!r.m.nickname && internal(r.m) && <> <small className="in">{internal(r.m)}</small></>}
+    {r.m.nickname && <small>{[r.m.brand, r.m.model].filter(Boolean).join(' ')}</small>}
+    <span className="mq"><MachineIcon category={r.m.category} /><small>{hours(r) ? <><b>{hours(r)}</b>{r.read && <span className="br">al {date(r.read)}</span>}</> : r.m.category}</small></span></>;
+  const cols: Col<FleetRow>[] = [
+    { head: head('nombre'), kind: 'main', w: archived ? undefined : name, sort: sort('nombre'), cell: (r) => (phone ? short(r)
+      : <span className="mq"><MachineIcon category={r.m.category} /><span><a href={`#/maquinas/${r.m.id}`} className="open">{machineName(r.m)}</a><small>{machineDetail(r.m)}</small></span></span>) },
+    ...(archived ? [] : [
+      { head: head('estado'), w: state, sort: sort('estado'), tone: (r: FleetRow) => `st ${STATE[r.state][0]}`, cell: (r: FleetRow) => <><b>{STATE[r.state][1]}</b>{why(r)}{room === NARROW && r.next && <div className="then">{next(r)}</div>}</> },
+      { head: phone ? 'Próximo' : head('proximo'), w: coming, from: PHONE, sort: sort('proximo'), cell: next },
+    ]),
+    { head: 'Horas', kind: 'num', w: use, from: TABLET, sort: sort('horas'), cell: (r) => <>{hours(r) ?? '–'}{r.read && <small>al {date(r.read)}</small>}</> },
+    { head: head('ultimo'), w: last, from: WIDE, sort: sort('ultimo'), cell: (r) => (r.last ? <>{date(r.last.occurred_at)}<small className="clip">{r.last.title}</small></> : <small>Nada todavía</small>) },
+    { head: 'Gastado en 12 meses', kind: 'num', w: spent, from: WIDE, sort: sort('gasto'), cell: (r) => (r.cost.ARS || r.cost.USD ? cash(r.cost) : '–') },
+  ];
+  return <Grid label={label} cols={cols} groups={all(rows)} id={(r) => r.m.id} onOpen={(r) => go(`maquinas/${r.m.id}`)} />;
 }
 
 export function FleetPreview({ list }: { list: NewMachine[] }) {

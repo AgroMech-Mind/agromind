@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, caja, dobleToque, entrar, guardar, ir, mirar, trabar } from './ayuda.ts';
+import { alDia, anotar, caja, dobleToque, elegir, entrar, guardadoEl, guardar, hace, ir, mirar, renglon, trabar } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 let c: Awaited<ReturnType<typeof campo>>;
-test.beforeEach(async ({ page }) => { c = await campo('El Trébol', { historia: false }); await entrar(page, c.email); });
+test.beforeEach(async ({ page }) => { c = await campo('El Trébol', { historia: false }); await entrar(page, c.email); await ir(page, 'Registrar'); });
 const guardados = async () => (await c.db.from('events').select('*').neq('type', 'registro').is('voided_at', null).order('created_at')).data!;
 
 test('si falta la máquina, se guarda igual y se completa con un toque', async ({ page }) => {
@@ -49,7 +49,7 @@ test('una lectura imposible no cambia las horas hasta que se confirma', async ({
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
   await expect(t.getByText(/es un salto muy grande/)).toBeHidden();
   await ir(page, 'Máquinas');
-  await expect(page.getByRole('link', { name: /John Deere 6155M.*4\.130/ })).toBeVisible();
+  await expect(renglon(page, /^Máquinas al/, 'John Deere 6155M')).toContainText('4.130\u00a0h');
   await alDia(page);
   await expect.poll(async () => Number((await c.db.from('machines').select('hours').eq('id', c.deere.id).single()).data!.hours)).toBe(4130);
 });
@@ -171,6 +171,50 @@ test('con el teléfono lento, insistir no anota dos veces, y cerrar no pierde lo
   await expect(caja(page)).toHaveValue('');
   await alDia(page);
   expect(await guardados()).toHaveLength(2);
+});
+
+test('si fue otro día, alcanza con decirlo; y si no se dijo, se toca la fecha', async ({ page }) => {
+  const cuando = page.getByLabel('¿Cuándo pasó?'), t = page.getByRole('article').first();
+  await expect(page.locator('.cap-d')).toContainText(`Hoy, ${hace(0)}`);
+  await caja(page).fill('Ayer al Rojo se le rompió la correa del alternador');
+  await expect(cuando).toHaveValue(elegir(1)); // antes de guardar ya se ve
+  await guardar(page).click();
+  await expect(t).toContainText(`${hace(1)} (ayer)`);
+  await expect(t.getByText('Se le rompió la correa del alternador', { exact: true })).toBeVisible(); // la fecha va en su lugar, no en el título
+
+  await caja(page).fill('El 6155 pierde aceite');
+  await expect(cuando).toHaveValue(elegir(0));
+  await cuando.fill(elegir(5));
+  await guardar(page).click();
+  await expect(t).toContainText(`${hace(5)} (hace 5 días)`);
+  await expect(cuando).toHaveValue(elegir(0)); // el siguiente vuelve a ser de hoy
+  await alDia(page);
+  expect((await guardados()).map((e) => [e.title, guardadoEl(e.occurred_at), guardadoEl(e.created_at)])).toEqual([['Se le rompió la correa del alternador', hace(1), hace(0)], ['Pierde aceite', hace(5), hace(0)]]);
+});
+
+test('la rotura un día y el arreglo otro, contados de una: dos registros, cada uno con su fecha', async ({ page }) => {
+  const dia = (n: number) => hace(n).slice(0, 5);
+  await caja(page).fill(`Al Rojo se le rompió la correa el ${dia(6)} y la cambiamos el ${dia(2)}, 95 mil pesos`);
+  await expect(page.getByRole('list', { name: 'Lo que entendí' }).getByRole('listitem')).toHaveText([new RegExp(`El Rojo.*${hace(6)}`), new RegExp(`El Rojo.*\\$\\s95\\.000.*${hace(2)}.*arregla una falla`)]);
+  await guardar(page).click();
+  const t = page.getByRole('article').first();
+  for (const x of [`${hace(6)} (hace 6 días)`, `${hace(2)} (hace 2 días)`, `Arregla «Se le rompió la correa», del ${hace(6)}`]) await expect(t).toContainText(x);
+  await alDia(page);
+  const e = (await guardados()).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+  expect(e.map((x) => [x.type, x.machine_id, x.cost, guardadoEl(x.occurred_at)])).toEqual([['falla', c.rojo.id, null, hace(6)], ['mant', c.rojo.id, 95000, hace(2)]]);
+  expect(e[1].resolves_id).toBe(e[0].id);
+  await ir(page, 'Máquinas');
+  await expect(renglon(page, /^Máquinas al/, 'El Rojo')).toContainText('Operativa');
+});
+
+test('si no se sabe si el trabajo arregló la falla, se pregunta con su fecha', async ({ page }) => {
+  await anotar(page, `El 6155 perdía aceite el ${hace(4).slice(0, 5)} y ayer le cambiamos el retén`);
+  const t = page.getByRole('article').first();
+  await expect(t.getByText(new RegExp(`¿Quedó arreglada «Perdía aceite», del ${hace(4)}\\?`))).toBeVisible();
+  await t.getByRole('button', { name: 'Sí, arreglada' }).click();
+  await expect(t).toContainText(`Arregla «Perdía aceite», del ${hace(4)}`);
+  await ir(page, 'Atender');
+  await expect(page.getByText('No hay nada abierto')).toBeVisible();
 });
 
 test('corregir y sumar el costo', async ({ page }) => {

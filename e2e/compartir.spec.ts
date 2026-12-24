@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { alDia, entrar, FOTO, instalada } from './ayuda.ts';
+import { alDia, entrar, FOTO, hoja, instalada, renglon } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('un mensaje con foto compartido desde WhatsApp queda en el historial y se ve en otro teléfono', async ({ page, browser }) => {
@@ -25,7 +25,9 @@ test('un mensaje con foto compartido desde WhatsApp queda en el historial y se v
 
   const otro = await browser.newContext(), p2 = await otro.newPage();
   await entrar(p2, c.email);
-  await p2.getByRole('button', { name: /líquido hidráulico/ }).click();
+  await hoja(p2, 'John Deere 6155M').click();
+  await expect(renglon(p2, 'Historial de John Deere 6155M', /líquido hidráulico/)).toContainText('1 foto');
+  await p2.getByRole('table', { name: /^Historial/ }).getByRole('button', { name: /líquido hidráulico/ }).click();
   await expect(p2.getByRole('dialog').getByAltText('Foto del registro')).toBeVisible();
   await otro.close();
 });

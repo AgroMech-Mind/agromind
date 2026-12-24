@@ -1,8 +1,13 @@
 /** Las máquinas de un vistazo: un dibujo por tipo, para encontrarlas sin leer. */
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { machineName } from '../../lib/format';
+import { inOrder } from '../../lib/sheet';
 import type { CATEGORIES, Machine } from '../../lib/types';
+import { useApp } from '../context';
 import { Chip } from './kit';
+
+/** Cómo está una máquina: su color, cómo se dice y cómo se dice de varias. */
+export const STATE = { critica: ['er', 'Falla crítica', 'Con falla crítica'], revisar: ['wn', 'Para revisar', 'Para revisar'], operativa: ['ok', 'Operativa', 'Operativas'] } as const;
 
 type Category = (typeof CATEGORIES)[number];
 
@@ -35,3 +40,22 @@ export const MachineTile = ({ m, tone }: { m: Pick<Machine, 'category' | 'nickna
 );
 
 export const MachineChip = ({ m, on, onClick }: { m: Machine; on?: boolean; onClick: () => void }) => <Chip className="maq" on={on} onClick={onClick}><MachineIcon category={m.category} />{machineName(m)}</Chip>;
+
+/** Como las hojas de un libro de Excel: la primera tiene todas las máquinas y después hay una para cada una, siempre en el mismo lugar. */
+export function MachineTabs({ current }: { current: string | null }) {
+  const { view } = useApp(), box = useRef<HTMLElement>(null), open = current ? view.data.machines.get(current) : undefined;
+  const list = inOrder(view.machines);
+  useLayoutEffect(() => {
+    const here = box.current?.querySelector<HTMLElement>('[aria-current]');
+    if (here) box.current!.scrollLeft = here.offsetLeft - (box.current!.clientWidth - here.offsetWidth) / 2;
+  }, [current, view.machines.length]);
+  return (
+    <nav className="tabs" aria-label="Hojas" ref={box}>
+      <a href="#/maquinas" aria-current={current ? undefined : 'page'}>Todas</a>
+      {[...list, ...(open?.archived ? [open] : [])].map((m) => { const [tone, label] = STATE[view.state.get(m.id) ?? 'operativa']; return (
+        <a key={m.id} href={`#/maquinas/${m.id}`} aria-current={m.id === current ? 'page' : undefined}>
+          <MachineIcon category={m.category} />{machineName(m)}{!m.archived && tone !== 'ok' && <><i className={tone} /><span className="sr">, {label.toLowerCase()}</span></>}
+        </a>); })}
+    </nav>
+  );
+}

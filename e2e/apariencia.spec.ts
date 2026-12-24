@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { caja, entrar, ir } from './ayuda';
+import { entrar, inicio, ir } from './ayuda';
 import { campo } from './datos';
 
 const CLARO = 'rgb(244, 246, 248)', NOCHE = 'rgb(13, 20, 29)', PIZARRA = 'rgb(24, 37, 54)';
@@ -42,5 +42,5 @@ test('al abrir, lo primero que se ve es pizarra con el logo, no una pantalla bla
   expect((await page.locator('#app > *').boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.height);
   soltar();
   await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
-  await expect(caja(page)).toHaveCount(0);
+  await expect(inicio(page)).toHaveCount(0);
 });

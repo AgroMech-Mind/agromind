@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { matchIssue, matchTask } from '../../src/lib/link';
+import { fixesIt, matchIssue, matchTask } from '../../src/lib/link';
+import { plain } from '../../src/lib/text';
 import { evento, maquina, plan } from './hechos';
 
 const m = maquina();
@@ -71,5 +72,20 @@ describe('volvió a andar', () => {
     expect(f('Cambio de embrague', [parada, leve])).toBe('Se rompió el embrague');
     expect(f('Recambio del embrague', [parada, leve])).toBe('Se rompió el embrague');
     expect(f('Reparación del embrague', [parada, leve])).toBe('Se rompió el embrague');
+  });
+});
+
+describe('el arreglo de lo que se acaba de contar', () => {
+  const es = (trabajo: string, falla = 'se rompio la correa', dudoso = false) => fixesIt(plain(trabajo), plain(falla), dudoso);
+  it('«la cambié», «ya se arregló», «arreglada»: se habla de lo mismo', () => {
+    for (const x of ['La cambié', 'y ya la cambiamos', 'lo arregló el mecánico', 'se arregló', 'Se arregló con un parche', 'arreglada', 'ya quedó reparada', 'la mandé a soldar']) expect(es(x), x).toBe(true);
+  });
+  it('un trabajo en otra parte no la arregla', () => {
+    for (const x of ['Arreglé la rueda', 'Engrasé', 'Cambié el aceite', 'Se arregló el asiento', 'Lo engrasé', 'Cargué 200 litros']) expect(es(x), x).toBe(false);
+    expect(es('Arreglé la correa')).toBe(true);
+    expect(es('Reparé la pérdida', 'pierde aceite por el carter')).toBe(true);
+  });
+  it('si no se sabe si es un trabajo, hace falta que lo diga', () => {
+    expect([es('arreglada', undefined, true), es('la cambio', undefined, true), es('la cambié', undefined, true)]).toEqual([true, false, false]);
   });
 });

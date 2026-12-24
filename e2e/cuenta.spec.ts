@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { alDia, anotar, caja, CLAVE, entrar, instalada, ir, vencer } from './ayuda.ts';
+import { alDia, anotar, CLAVE, entrar, inicio, instalada, ir, vencer } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 /** Lo que queda en el teléfono después de salir: datos, sesión o algo a medio escribir. */
@@ -74,12 +74,16 @@ test('recuperar la contraseña por correo', async ({ page }) => {
   await page.goto(await pedirEnlace(page, c.email));
   await page.getByLabel('Contraseña nueva').fill('una-clave-nueva-7');
   await page.getByRole('button', { name: 'Guardar y entrar' }).click();
-  await expect(page.getByLabel('Contá qué pasó')).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
   await ir(page, 'Más');
   await page.getByRole('button', { name: 'Salir' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Salir' }).click();
   await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
-  await entrar(page, c.email, 'una-clave-nueva-7');
+  // Se salió desde «Más», pero al volver a entrar lo primero son las máquinas.
+  await page.getByLabel('Correo').fill(c.email);
+  await page.getByLabel('Contraseña').fill('una-clave-nueva-7');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(inicio(page)).toBeVisible();
 });
 
 test('recuperar la contraseña en el teléfono que ya tenía el campo, con el enlace en otra pestaña', async ({ page, context }) => {
@@ -94,8 +98,8 @@ test('recuperar la contraseña en el teléfono que ya tenía el campo, con el en
   await expect(claveNueva(otra)).toBeVisible();
   await otra.getByLabel('Contraseña nueva').fill('una-clave-nueva-7');
   await otra.getByRole('button', { name: 'Guardar y entrar' }).click();
-  await expect(caja(otra)).toBeVisible();
-  await expect(caja(page)).toBeVisible(); // y la pestaña de antes no se queda pidiendo otra contraseña
+  await expect(inicio(otra)).toBeVisible();
+  await expect(inicio(page)).toBeVisible(); // y la pestaña de antes no se queda pidiendo otra contraseña
 });
 
 test('si se cancela la contraseña nueva, en la otra pestaña se puede entrar con la de siempre', async ({ page, context }) => {
@@ -109,5 +113,5 @@ test('si se cancela la contraseña nueva, en la otra pestaña se puede entrar co
   await page.getByLabel('Correo').fill(c.email);
   await page.getByLabel('Contraseña').fill(CLAVE);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(caja(page)).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
 });

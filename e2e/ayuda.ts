@@ -8,12 +8,15 @@ export async function entrar(page: Page, email: string, clave = CLAVE) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(clave);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(caja(page)).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
   await mirar(page);
 }
+/** Lo primero que se ve al entrar: la planilla con toda la maquinaria. */
+export const inicio = (page: Page) => page.getByRole('heading', { name: 'Máquinas', level: 1 });
 /** Lo que tarda una persona en ver que la pantalla cambió: antes, otro toque en el mismo lugar cuenta como doble. */
 export const mirar = (page: Page) => page.waitForTimeout(400);
 export async function anotar(page: Page, texto: string) {
+  if (!await caja(page).isVisible()) await ir(page, 'Registrar');
   await caja(page).fill(texto);
   await guardar(page).click();
   await expect(caja(page)).toHaveValue(''); // se vacía recién al quedar guardado: el «Guardado» a la vista puede ser del anterior
@@ -57,4 +60,16 @@ export async function vencer(page: Page) {
 export const alDia = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Al día' })).toBeVisible();
 /** La app instalada: con el service worker al mando, abre sin señal. */
 export const instalada = (page: Page) => page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-export const ir = (page: Page, seccion: string) => page.getByRole('navigation').getByRole('link', { name: seccion }).click();
+export const ir = (page: Page, seccion: string) => page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: seccion }).click();
+/** Las hojas de cada máquina, como las de un libro de Excel. */
+export const hoja = (page: Page, maquina: string | RegExp) => page.getByRole('navigation', { name: 'Hojas' }).getByRole('link', { name: maquina });
+/** El renglón de una planilla que dice eso. */
+export const renglon = (page: Page, planilla: string | RegExp, dice: string | RegExp) => page.getByRole('table', { name: planilla }).getByRole('row').filter({ hasText: dice });
+
+const DIA = 864e5, enElCampo = (locale: string, dias: number) => new Date(Date.now() - dias * DIA).toLocaleDateString(locale, { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' });
+/** La fecha de hace tantos días, como se lee en la app: 24/12/2026. */
+export const hace = (dias: number) => enElCampo('es-AR', dias);
+/** La misma, como la recibe el calendario del teléfono: 2026-12-24. */
+export const elegir = (dias: number) => enElCampo('sv-SE', dias);
+/** El día que quedó guardado, visto desde el campo. */
+export const guardadoEl = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' });

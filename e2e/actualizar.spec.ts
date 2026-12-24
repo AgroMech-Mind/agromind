@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
-import { alDia, entrar, instalada, mirar } from './ayuda.ts';
+import { alDia, entrar, instalada, ir, mirar } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 const TIPOS: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -64,6 +64,7 @@ test('si hay otra versión, avisa también antes de entrar', async ({ page, siti
 test('actualizar no pierde lo que se estaba escribiendo', async ({ page, sitio }) => {
   const c = await campo('El Ombú', { historia: false });
   await entrar(page, c.email); await alDia(page); await instalada(page);
+  await ir(page, 'Registrar');
   await page.getByLabel('Contá qué pasó').fill('el Rojo pierde');
   sitio.publicar(); await volver(page);
   await page.getByRole('button', { name: 'Actualizar' }).click();

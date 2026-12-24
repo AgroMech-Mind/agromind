@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Mechagro",
   "short_name": "Mechagro",
-  "description": "Registrá lo que pasa con tu maquinaria hablando.",
+  "description": "Toda tu maquinaria, cómo está hoy y su historial. Se anota hablando.",
   "lang": "es-AR",
   "start_url": "./",
   "scope": "./",

@@ -1,6 +1,6 @@
 # Mechagro
 
-El historial de la maquinaria de un campo, sin formularios. Quien administra las máquinas dice qué pasó («El 6155 pierde aceite por el cárter, 4830 horas») y la app lo anota: la máquina, si es falla, service, gasoil u horas, qué tan grave es y cuánto costó. Con eso avisa qué atender primero y muestra el gasto por máquina.
+El historial de la maquinaria de un campo, sin formularios. Quien administra las máquinas dice qué pasó («El 6155 pierde aceite por el cárter, 4830 horas») y la app lo anota: la máquina, si es falla, service, gasoil u horas, qué día fue, qué tan grave es y cuánto costó. Al abrirla se ve una planilla con toda la maquinaria y cómo está cada una, y cada máquina tiene su hoja, con el historial fecha por fecha.
 
 - **Página:** <https://agromech-mind.github.io/agromind/>
 - **App:** <https://agromech-mind.github.io/agromind/app/>. Se instala desde el navegador y anda sin señal.
@@ -21,12 +21,13 @@ Por ahora es para quien tiene o administra las máquinas. El módulo de talleres
 | `supabase/functions/interpretar/` | Lee con Claude las frases dudosas y las fotos |
 | `tests/`, `e2e/` | Pruebas de las reglas, de la base y de la app en un navegador real |
 
-Cuatro ideas que conviene respetar:
+Cinco ideas que conviene respetar:
 
 1. **Todo es un evento.** Cada cosa que pasa es una fila en `events` y nunca se borra, se anula. Las horas, los vencimientos y los gastos se calculan a partir de ahí, así corregir o deshacer deja siempre las cuentas bien.
 2. **Primero se guarda, después se sube.** La app escribe en el teléfono y sincroniza cuando puede. Los identificadores los pone el teléfono, por eso reenviar no duplica.
 3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Si el dictado escribe mal una marca («Pawn» por Pauny), `src/lib/hearing.ts` la reconoce por cómo suena, solo entre las máquinas del campo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
 4. **Cada máquina, en su unidad.** Casi todas van en horas; una camioneta, en kilómetros. En la base son las mismas columnas (`hours`, `reading`, `worked`…) y la unidad sale del tipo de máquina: todo lo que cambia entre una y otra está en `src/lib/meter.ts`. La función de IA tiene su propia lista en `lectura.ts`, y `npm test` controla que coincidan.
+5. **Todo lleva su fecha, en día, mes y año.** `occurred_at` es cuándo pasó y `created_at` cuándo se anotó: las pantallas y los cálculos usan el primero. `src/lib/dates.ts` entiende las fechas dichas («ayer», «el 12/11») y `date()`, en `src/lib/format.ts`, las escribe. El día es el del teléfono de quien anota.
 
 ## Logo y colores
 

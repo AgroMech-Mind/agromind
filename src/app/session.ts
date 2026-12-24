@@ -9,6 +9,7 @@ import { limit, remote, SESSION_KEY, supabase } from '../data/remote';
 import { Sync, type Interpretation } from '../data/sync';
 import { applyInterpretation } from '../lib/log';
 import { buildView } from '../lib/view';
+import { swap } from './router';
 
 export interface Profile { userId: string; email: string; org: { id: string; name: string } | null; workshop: boolean }
 export interface Notice { text: string; tone: 'ok' | 'wn' }
@@ -175,6 +176,7 @@ export async function signOut(): Promise<void> {
   // Si otra pestaña la está usando, el navegador la borra cuando esa pestaña la suelte: acá no se espera para siempre.
   if (name) await Promise.race([LocalDb.remove(name).catch(console.warn), new Promise((ok) => setTimeout(ok, 2000))]);
   leaving = false;
+  swap('maquinas'); // quien entre después empieza por sus máquinas, y no en la pantalla desde donde se salió
   set({ step: 'entrar' });
 }
 

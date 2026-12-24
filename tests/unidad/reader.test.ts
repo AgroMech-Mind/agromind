@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readPhrase, readWhen, type ReaderMachine } from '../../src/lib/reader';
+import { date } from '../../src/lib/format';
+import { readPhrase, type ReaderMachine } from '../../src/lib/reader';
 import { parseNumber, plain, spokenNumbers } from '../../src/lib/text';
 import { flota } from './flota';
 
@@ -33,7 +34,7 @@ const FRASES: [string, string | null, string[]][] = [
   ['El tractor hace ruido al cambiar de marcha', null, ['?4|falla|s1']],
   ['tractor 2 levanta temperatura', null, ['m2|falla|s3']],
   ['TR 03 pinchó una rueda', null, ['m3|falla|s1']],
-  ['tr04 se rompió la correa y la cambié', null, ['m4|mant|']],
+  ['tr04 se rompió la correa y la cambié', null, ['m4|falla|s3', 'm4|mant|']],
   ['El Massey trabajó 8 horas', null, ['m4|horas|r8']],
   ['a las 14 hs se paró el New Holland', null, ['m2|falla|s3']],
   ['hace 2 horas que el Puma pierde agua', null, ['m3|falla|s2']],
@@ -375,17 +376,64 @@ it('ninguna frase de referencia se guarda mal sin avisar', () => {
   expect(tipo).toBeGreaterThanOrEqual(38);
 });
 
-describe('cuándo pasó', () => {
-  const ahora = new Date(2026, 11, 22, 10, 30); // martes
-  const dia = (t: string) => { const d = readWhen(t, ahora); return d && `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`; };
+describe('la rotura un día y el arreglo otro', () => {
+  const ahora = new Date(2026, 11, 24, 15, 0), hilux: ReaderMachine = { id: 'cam', category: 'Camioneta', brand: 'Toyota', model: 'Hilux', internal_code: null, hours: 85000, nickname: null }; // jueves
+  /** «máquina|tipo|título|día|cantidades», con «+» si es el arreglo de lo que se contó antes. */
+  const lee = (frase: string) => readPhrase(frase, [...flota, hilux], null, ahora).events.map((e) => [e.machine_id ?? '?', `${e.type}${e.fixes ? '+' : ''}`, e.title, e.when ? date(e.when) : '',
+    [e.reading != null && `h${e.reading}`, e.worked != null && `r${e.worked}`, e.liters != null && `l${e.liters}`, e.cost != null && `${e.currency === 'USD' ? 'u' : 'p'}${e.cost}`].filter(Boolean).join(' ')].join('|'));
   it.each([
-    ['ayer se rompió la correa', '21/12/2026'], ['anteayer cambié el aceite', '20/12/2026'], ['hace 3 días que pierde', '19/12/2026'],
-    ['hace una semana', '15/12/2026'], ['el lunes le hice el service', '21/12/2026'], ['el martes pasado', '15/12/2026'],
-    ['el 15/12 cargué gasoil', '15/12/2026'], ['el 28 de diciembre', '28/12/2025'], ['el 6155 pierde aceite', null], ['hace 2 horas que pierde', null], ['el 31/2', null],
-  ])('%s', (t, esperado) => expect(dia(t)).toBe(esperado));
+    ['El Puma se rompió la correa el lunes y ayer la cambié', ['m3|falla|Se rompió la correa|21/12/2026|', 'm3|mant+|La cambié|23/12/2026|']],
+    ['Al Puma se le rompió la correa el 15/12 y la cambiamos el 18/12, 95 mil pesos', ['m3|falla|Se le rompió la correa|15/12/2026|', 'm3|mant+|La cambiamos|18/12/2026|p95000']],
+    ['se rompió el lunes la manguera del 6155 la cambiamos ayer', ['m1|falla|Se rompió la manguera|21/12/2026|', 'm1|mant+|La cambiamos|23/12/2026|']],
+    ['El 6155 se paró el 3 de noviembre. Lo arregló el mecánico el 7 de noviembre, 350 dólares', ['m1|falla|Se paró|03/11/2026|', 'm1|mant+|Lo arregló el mecánico|07/11/2026|u350']],
+    ['rotura de manguera 6155 1/12/2026, arreglada 3/12/2026', ['m1|falla|Rotura de manguera 6155|01/12/2026|', 'm1|mant+|Arreglada|03/12/2026|']],
+    ['La Hilux pinchó ayer, la arreglé hoy', ['cam|falla|Pinchó|23/12/2026|', 'cam|mant+|La arreglé|24/12/2026|']],
+    ['El Puma se quedó sin batería el 20 y la cambiamos el 21', ['m3|falla|Se quedó sin batería|20/12/2026|', 'm3|mant+|La cambiamos|21/12/2026|']],
+    // Lo que se cuenta en la frase de un trabajo no es otra rotura.
+    ['Cambié ayer la correa que se rompió el lunes en el Puma', ['m3|mant|Cambié la correa que se rompió el lunes|23/12/2026|']],
+    // Cada máquina con lo suyo, y cada cosa en su día.
+    ['Ayer engrasé el Puma y hoy el 6155', ['m3|mant|Engrasé el Puma|23/12/2026|', 'm1|mant|Engrasé|24/12/2026|']],
+    ['Le puse 200 litros al Puma el 20 y al 6155 180 el 21', ['m3|comb|Le puse 200 litros|20/12/2026|l200', 'm1|comb|Carga de gasoil|21/12/2026|l180']],
+    ['Cargué 200 litros al Puma ayer y hoy 180', ['m3|comb|Cargué 200 litros|23/12/2026|l200', 'm3|comb|Carga de gasoil|24/12/2026|l180']],
+    ['El 6155 trabajó 8 horas ayer y hoy 10', ['m1|horas|Trabajó 8 horas|23/12/2026|r8', 'm1|horas|Horas trabajadas|24/12/2026|r10']],
+    ['El 6155 pierde aceite por el cárter, y ayer engrasé la sembradora', ['m1|falla|Pierde aceite por el cárter||', 'm5|mant|Engrasé la sembradora|23/12/2026|']],
+  ])('%s', (frase, esperado) => expect(lee(frase)).toEqual(esperado));
 
-  it('lo pendiente no tiene fecha pasada', () => {
-    expect(readPhrase('el lunes hay que llevar el Puma al taller', flota, null, ahora).when).toBeNull();
+  it.each([
+    ['Se paró el Puma el lunes y ayer vino el mecánico y lo arregló', ['m3|falla|Se paró|21/12/2026|', 'm3|mant+|Vino el mecánico y lo arregló|23/12/2026|']],
+    ['el lunes se rompió la correa del puma, el martes vino el mecánico y la cambió, 85 mil', ['m3|falla|Se rompió la correa|21/12/2026|', 'm3|mant+|Vino el mecánico y la cambió|22/12/2026|p85000']],
+    ['El Puma se rompió el lunes, lo llevé al taller y lo arreglaron ayer', ['m3|falla|Se rompió|21/12/2026|', 'm3|mant+|Lo llevé al taller y lo arreglaron|23/12/2026|']],
+    ['El Puma no arrancaba, llamé al mecánico y le cambió la batería, 120 mil', ['m3|falla|No arrancaba||', 'm3|mant|Llamé al mecánico y le cambió la batería||p120000']],
+    ['Vino el mecánico y cambió la correa del Puma, 85 mil', ['m3|mant|Vino el mecánico y cambió la correa||p85000']],
+    // Si solo se dice que vino, no se sabe si quedó.
+    ['Se rompió la correa del Puma y vino el mecánico, 50 mil', ['m3|falla|Se rompió la correa del Puma y vino el mecánico||p50000']],
+    // Lo que venía pasando y el trabajo son dos cosas, aunque no se sepa si fue por eso.
+    ['El 6155 perdía aceite el lunes y ayer le cambiamos el retén', ['m1|falla|Perdía aceite|21/12/2026|', 'm1|mant|Le cambiamos el retén|23/12/2026|']],
+    ['El 6155 no tenía fuerza el 15/12 y ayer le cambiaron la turbina', ['m1|falla|No tenía fuerza|15/12/2026|', 'm1|mant|Le cambiaron la turbina|23/12/2026|']],
+    ['Le cambiamos la manguera que perdía aceite al Puma', ['m3|mant|Le cambiamos la manguera que perdía aceite||']],
+    ['Cambié la bomba del Puma y no se arregló', ['m3|mant|Cambié la bomba||', 'm3|pend|No se arregló||']],
+    ['Todavía no arreglaron el Puma', ['m3|pend|Todavía no arreglaron||']],
+  ])('quién lo hizo va con el trabajo: %s', (frase, esperado) => expect(lee(frase)).toEqual(esperado));
+
+  it('lo anotado en un cuaderno, con sus fechas', () => {
+    expect(lee('Puma: 10/11 service, 20/11 cambio de correa, 1/12 engrase')).toEqual(['m3|mant|Service|10/11/2026|', 'm3|mant|Cambio de correa|20/11/2026|', 'm3|mant|Engrase|01/12/2026|']);
+    expect(lee('12/03/2025 service del Puma 5800 horas, 420 dólares')).toEqual(['m3|mant|Service del Puma|12/03/2025|h5800 u420']);
+    expect(lee('12/03/2025 service del Puma\n15/06/2025 se rompió la bomba del Puma\n20/06/2025 arreglada, 300 dólares'))
+      .toEqual(['m3|mant|Service del Puma|12/03/2025|', 'm3|falla|Se rompió la bomba|15/06/2025|', 'm3|mant+|Arreglada|20/06/2025|u300']);
+  });
+  it('un mensaje reenviado: la fecha es la del mensaje, y el nombre de quien lo mandó no queda', () => {
+    for (const f of ['[20/12/2026, 15:30] José: se rompió la manguera del 6155', '[20/12, 15:30] José: se rompió la manguera del 6155', '[15:30, 20/12/2026] José: se rompió la manguera del 6155', '20/12/26 15:30 - José: se rompió la manguera del 6155'])
+      expect(lee(f), f).toEqual(['m1|falla|Se rompió la manguera|20/12/2026|']);
+  });
+  it('la fecha no queda repetida en el título, salvo si es aproximada', () => {
+    const uno = (t: string) => { const r = readPhrase(t, flota, null, ahora); return [r.events[0]!.title, r.when && date(r.when), r.rough]; };
+    expect(uno('Service del 6155 el 5 de octubre de 2025 a las 4300 horas')).toEqual(['Service del 6155', '05/10/2025', false]);
+    expect(uno('El mes pasado le cambié la batería al Puma')).toEqual(['El mes pasado le cambié la batería', '24/11/2026', true]);
+  });
+  it('un plan guarda la fecha en lo que hay que hacer, no en cuándo pasó', () => {
+    expect(lee('El lunes hay que llevar el Puma al taller')).toEqual(['m3|pend|El lunes hay que llevar el Puma al taller||']);
+    expect(lee('hay que cambiarle el aceite al Puma el 15/1')).toEqual(['m3|pend|Hay que cambiarle el aceite al Puma el 15/1||']);
+    expect(lee('Hoy se rompió la correa del Puma, el lunes la cambio')).toEqual(['m3|falla|Se rompió la correa del Puma, el lunes la cambio|24/12/2026|']);
   });
 });
 

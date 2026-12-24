@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { addDays, dateKey } from '../../lib/derive';
+import { amountsOf, date } from '../../lib/format';
 import { parseNumber } from '../../lib/text';
-import { amountsOf } from '../../lib/format';
 import { typeLabel, type Unit } from '../../lib/meter';
 import { SEVERITY, type EventType, type LogEvent } from '../../lib/types';
 import { Icon, type IconName } from './icons';
@@ -53,6 +54,29 @@ export function NumberInput({ value, onChange, unit, ...rest }: Omit<ComponentPr
       {unit && <i>{unit}</i>}
     </span>
   );
+}
+
+/** Una fecha. Se ve siempre como día, mes y año, tenga el teléfono el idioma que tenga; el calendario que se abre es el suyo. */
+export function DateInput({ value, onChange, empty = 'Elegí la fecha', children, className = '', ...rest }: Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & { value: string; onChange: (key: string) => void; empty?: string }) {
+  return (
+    <span className={`date-in ${className}`}>
+      <span aria-hidden="true">{children ?? (value ? date(value) : empty)}</span><Icon name="calendar" />
+      <input {...rest} type="date" value={value} onChange={(e) => onChange(e.target.value)}
+        // Con el mouse el calendario se abre desde cualquier parte, y no solo desde el dibujito.
+        onClick={(e) => { if (matchMedia('(pointer: fine)').matches) try { e.currentTarget.showPicker?.(); } catch { /* se escribe */ } }} />
+    </span>
+  );
+}
+
+/** Cuándo pasó: hoy, ayer o cualquier otro día. */
+export function WhenField({ label, value, onChange, min, hint }: { label: string; value: string; onChange: (key: string) => void; min?: string; hint?: ReactNode }) {
+  const now = new Date(), today = dateKey(now), yesterday = dateKey(addDays(now, -1));
+  return <Field label={label} hint={hint}>{(id) => (
+    <span className="when">
+      <DateInput id={id} value={value} min={min} max={today} required onChange={(k) => { if (k) onChange(k); }} />
+      <Chip on={value === today} onClick={() => onChange(today)}>Hoy</Chip>
+      {(!min || min <= yesterday) && <Chip on={value === yesterday} onClick={() => onChange(yesterday)}>Ayer</Chip>}
+    </span>)}</Field>;
 }
 
 /** Ventana que sube desde abajo en el teléfono y va al centro en pantallas grandes. */

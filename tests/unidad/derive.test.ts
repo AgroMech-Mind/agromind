@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyUse, machineHours, machineState, openIssues, plausibleReading, sums, taskStatus, totals, workedHours } from '../../src/lib/derive';
+import { dailyUse, machineHours, machineState, openIssues, plausibleReading, readingFits, sums, taskStatus, totals, workedHours } from '../../src/lib/derive';
 import { evento, maquina, plan } from './hechos';
 
 const ahora = new Date('2026-12-22T15:00:00.000Z');
@@ -23,6 +23,23 @@ describe('horas', () => {
   });
   it('lecturas creíbles', () => {
     expect([plausibleReading(1010, 1000, 'h'), plausibleReading(990, 1000, 'h'), plausibleReading(2500, 1000, 'h'), plausibleReading(4800, 0, 'h')]).toEqual([true, false, false, true]);
+  });
+  it('una lectura se compara con las de su fecha, no con la de hoy', () => {
+    // Se cargó en enero con 1.000 horas; en febrero marcaba 1.100 y en diciembre, 1.900.
+    const e = [evento(m, '2026-02-01', { reading: 1100 }), evento(m, '2026-12-01', { reading: 1900 })];
+    const entra = (cuando: string, reading: number, x = m, otros = e) => readingFits(x, otros, { id: 'nueva', occurred_at: `${cuando}T12:00:00.000Z`, reading });
+    expect([entra('2026-06-01', 1500), entra('2026-06-01', 1050), entra('2026-06-01', 1950)]).toEqual([true, false, false]);
+    expect([entra('2026-12-10', 1950), entra('2026-12-10', 1850), entra('2026-12-10', 4000)]).toEqual([true, false, false]);
+    // De antes de cargarla: menos que lo que marcaba ese día, y sin volver atrás.
+    expect([entra('2025-05-01', 700), entra('2025-05-01', 1200)]).toEqual([true, false]);
+    expect(entra('2025-08-01', 600, m, [...e, evento(m, '2025-05-01', { reading: 700 })])).toBe(false);
+    // Si se cargó sin horas, lo primero que se anote vale, sea de cuando sea.
+    const sin = maquina({ base_hours: 0 });
+    expect([entra('2025-05-01', 4800, sin, []), entra('2026-12-10', 4800, sin, [])]).toEqual([true, true]);
+  });
+  it('corregir una lectura no la compara con ella misma', () => {
+    const e = evento(m, '2026-02-01', { reading: 1100 });
+    expect(readingFits(m, [e], { ...e, reading: 1080 })).toBe(true);
   });
   it('ritmo de uso', () => {
     expect(dailyUse(m, [], +ahora)).toBeNull();

@@ -1,5 +1,5 @@
 import type { Currency, LogEvent, Machine } from './types';
-import { dateKey, type TaskStatus } from './derive';
+import { addDays, dateKey, type TaskStatus } from './derive';
 import { unitOf, type Unit } from './meter';
 
 const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
@@ -30,45 +30,67 @@ export function machineDetail(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 
   return [m.nickname && model ? model : model ? m.category : '', internal(m)].filter(Boolean).join(' · ');
 }
 
-const WEEKDAY = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const MONTH = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MONTH = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const two = (n: number): string => String(n).padStart(2, '0');
 const parse = (d: string | Date): Date => {
   if (d instanceof Date) return d;
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); // una fecha sola es local, no UTC
   return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(d);
 };
 
-export function day(value: string | Date, now = new Date()): string {
-  const d = parse(value), key = dateKey(d);
-  if (key === dateKey(now)) return 'Hoy';
-  const y = new Date(now); y.setDate(y.getDate() - 1);
-  if (key === dateKey(y)) return 'Ayer';
-  const days = Math.abs(+now - +d) / 864e5;
-  // El año sólo hace falta cuando es otro y queda lejos: en Nochebuena, «2 ene» se entiende solo.
-  return `${days < 6 ? `${WEEKDAY[d.getDay()]} ` : ''}${d.getDate()} ${MONTH[d.getMonth()]}${d.getFullYear() === now.getFullYear() || days < 60 ? '' : ` ${d.getFullYear()}`}`;
-}
-export const time = (value: string | Date): string => {
-  const d = parse(value);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
-export const dayTime = (value: string | Date, now = new Date()): string => `${day(value, now)}, ${time(value)}`;
+/** Día, mes y año, siempre igual: «24/12/2026». */
+export const date = (value: string | Date): string => { const d = parse(value); return `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`; };
+export const time = (value: string | Date): string => { const d = parse(value); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+export const dateTime = (value: string | Date): string => `${date(value)}, ${time(value)}`;
+/** «2026-12» → «Diciembre 2026», «2026» → «2026». */
+export const monthName = (key: string): string => (key.length > 4 ? `${MONTH[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}` : key);
 
+/** Días de calendario entre una fecha y otra: de anoche a hoy a la mañana es uno. */
+export const daysBetween = (a: string | Date, b: string | Date): number => Math.round((+parse(dateKey(parse(b))) - +parse(dateKey(parse(a)))) / 864e5);
+
+/** Hace cuánto, para acompañar a la fecha: «hace 3 días». */
 export function ago(value: string | Date, now = new Date()): string {
-  const days = Math.round((+parse(dateKey(now)) - +parse(dateKey(parse(value)))) / 864e5);
+  const days = daysBetween(value, now);
   if (days <= 0) return 'hoy';
   if (days === 1) return 'ayer';
   if (days < 60) return `hace ${days} días`;
-  return `hace ${plural(Math.round(days / 30), 'mes', 'meses')}`;
+  if (days < 730) return `hace ${plural(Math.round(days / 30.4), 'mes', 'meses')}`;
+  return `hace ${Math.floor(days / 365)} años`;
 }
 
+/** Cuándo toca: el día en que vence o, si es por horas, cerca de cuándo se llega a este ritmo. Pasado por horas no tiene fecha. */
+export function dueOn(t: TaskStatus, now = new Date()): { date: string; about: boolean } | null {
+  if (t.by === 'fecha' && t.dueDate) return { date: date(t.dueDate), about: false };
+  if (t.estimate != null) return { date: date(addDays(now, t.estimate)), about: true };
+  return t.dueDate && t.hoursLeft == null ? { date: date(t.dueDate), about: false } : null;
+}
 /** Cómo viene un mantenimiento: lo que manda, para la etiqueta, y lo demás, para leer al lado. */
 export function dueText(t: TaskStatus, now = new Date()): { main: string; rest: string } {
-  const h = t.hoursLeft, d = t.daysLeft;
+  const h = t.hoursLeft, d = t.daysLeft, on = t.dueDate ? date(t.dueDate) : '';
   const byHours = h == null ? [] : h < 0 ? [`Pasado por ${meter(-h, t.unit)}`] : h === 0 ? ['Toca ahora']
-    : [`${h === 1 ? 'Falta' : 'Faltan'} ${meter(h, t.unit)}`, t.estimate ? `${t.estimate === 1 ? 'un día' : `unos ${plural(t.estimate, 'día')}`} a este ritmo` : ''];
-  const byDate = d == null ? [] : d < 0 ? [`Venció ${ago(t.dueDate!, now)}`] : d === 0 ? ['Vence hoy'] : d === 1 ? ['Vence mañana'] : [`Vence en ${d} días`, day(t.dueDate!, now)];
+    : [`${h === 1 ? 'Falta' : 'Faltan'} ${meter(h, t.unit)}`, t.estimate ? `cerca del ${date(addDays(now, t.estimate))}` : ''];
+  const byDate = d == null ? [] : d < 0 ? [`Venció el ${on}`, ago(t.dueDate!, now)] : d === 0 ? ['Vence hoy', on] : d === 1 ? ['Vence mañana', on] : [`Vence el ${on}`, `en ${d} días`];
   const [[main = '', detail], [other, more]] = t.by === 'horas' ? [byHours, byDate] : [byDate, byHours];
   return { main, rest: [detail, more ? `${other} (${more})` : other].filter(Boolean).join(' · ') };
+}
+
+/** Lo mismo para una celda angosta: la fecha, si se sabe, y una aclaración corta. */
+export function dueCell(t: TaskStatus, now = new Date()): [string, string] {
+  const on = dueOn(t, now);
+  if (t.by === 'horas' && t.hoursLeft != null && t.hoursLeft <= 0) return t.hoursLeft ? ['Pasado', `por ${meter(-t.hoursLeft, t.unit)}`] : ['Toca ahora', ''];
+  if (!on) return ['Sin fecha', 'depende del uso'];
+  return [on.date, on.about ? 'aproximado' : t.daysLeft! < 0 ? 'vencido' : t.daysLeft === 0 ? 'hoy' : t.daysLeft === 1 ? 'mañana' : `en ${t.daysLeft} días`];
+}
+
+/** Con lugar para dos columnas: en una cuándo toca, en la otra cuánto falta. `also` es lo que se cumple si no pasa antes lo primero. */
+export function dueWide(t: TaskStatus, now = new Date()): { when: string; note: string; left: string; also: string } {
+  const on = dueOn(t, now), byHours = t.by === 'horas', say = (n: number, of: (n: number) => string) => (n > 0 ? of(n) : n === 0 ? 'Toca ahora' : `Pasado por ${of(-n)}`);
+  const hours = t.hoursLeft == null ? '' : say(t.hoursLeft, (n) => meter(n, t.unit)), days = t.daysLeft == null ? '' : say(t.daysLeft, (n) => plural(n, 'día'));
+  const other = byHours ? t.daysLeft : t.hoursLeft, late = byHours && t.hoursLeft != null && t.hoursLeft <= 0;
+  return {
+    when: late ? (t.hoursLeft ? 'Vencido' : 'Ahora') : on?.date ?? 'Sin fecha', note: late ? '' : !on ? 'depende del uso' : on.about ? 'aproximado' : '',
+    left: byHours ? hours : days, also: other != null && other > 0 ? `o ${byHours ? days : hours}` : '',
+  };
 }
 
 /** En qué se mide lo que dice un registro. Mientras falte saber de qué máquina es, en lo que se dijo: «a los 86 mil km». */

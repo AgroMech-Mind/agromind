@@ -1,13 +1,17 @@
 import { Component, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { SyncState } from '../data/sync';
 import { plural } from '../lib/format';
-import type { LogEvent } from '../lib/types';
+import type { Target } from '../lib/log';
+import type { LogEvent, LogType } from '../lib/types';
 import { buildView } from '../lib/view';
 import { AppContext, type App as AppApi, type Toast } from './context';
+import { CloseSheet } from './parts/close';
 import { EventEditor } from './parts/editor';
 import { Gate } from './parts/gate';
 import { Icon, Mark, type IconName } from './parts/icons';
 import { Button, Empty } from './parts/kit';
+import { MachineTabs } from './parts/machine';
+import { SIDE, useRoom } from './room';
 import { go, useRoute, type Tab } from './router';
 import { AuthScreen, NewPasswordScreen } from './screens/Auth';
 import { LogScreen } from './screens/Log';
@@ -18,6 +22,8 @@ import { NumbersScreen } from './screens/Numbers';
 import { TodoScreen } from './screens/Todo';
 import { FarmScreen, FleetScreen } from './screens/Welcome';
 import { AI_OFF, askSignIn, retry, session } from './session';
+import { canListen } from './speech';
+import { talk } from './talk';
 import { applyUpdate, useUpdate } from './update';
 
 export function App() {
@@ -44,7 +50,14 @@ const Splash = ({ text = 'Abriendo Mechagro…' }: { text?: string }) => <main c
 /** Todavía no se puede abrir el campo: por qué, y el botón para resolverlo. */
 const Stuck = ({ title, action, onAction, children }: { title: string; action: string; onAction: () => void; children: ReactNode }) => <Gate title={title}><p className="mu">{children}</p><Button className="big" onClick={onAction}>{action}</Button></Gate>;
 
-const NAV: [Tab, string, IconName][] = [['', 'Registrar', 'mic'], ['atender', 'Atender', 'list'], ['maquinas', 'Máquinas', 'tractor'], ['numeros', 'Números', 'chart'], ['mas', 'Más', 'more']];
+const NAV: [Tab, string, IconName][] = [['maquinas', 'Máquinas', 'tractor'], ['atender', 'Atender', 'list'], ['registrar', 'Registrar', 'mic'], ['numeros', 'Números', 'chart'], ['mas', 'Más', 'more']];
+/** En el teléfono, Registrar queda en el medio, al alcance del pulgar; en la computadora, primera. */
+const SIDE_NAV = [NAV[2]!, ...NAV.filter(([tab]) => tab !== 'registrar')];
+/** Las planillas aprovechan todo el ancho; lo demás se lee mejor angosto. */
+const SHEETS: readonly Tab[] = ['maquinas', 'atender'];
+
+/** La ventana que está abierta sobre la pantalla. */
+type Modal = { edit: LogEvent; focus?: 'cost' } | { add: string; type: LogType } | { finish: Target };
 
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -59,11 +72,11 @@ function useNow(): Date {
 
 function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync'>) {
   const data = useSyncExternalStore(store.subscribe, store.snapshot), status = useSyncExternalStore(sync.subscribe, sync.current);
-  const now = useNow(), route = useRoute();
+  const now = useNow(), route = useRoute(), side = useRoom() >= SIDE;
   // Con cada cambio se mira la hora de nuevo: lo recién anotado no puede quedar en el futuro.
   const view = useMemo(() => buildView(data, new Date()), [data, now]);
   const [toasts, setToasts] = useState<(Toast & { id: number })[]>([]);
-  const [editing, setEditing] = useState<{ event: LogEvent; focus?: 'cost' } | null>(null);
+  const [modal, setModal] = useState<Modal | null>(null), close = () => setModal(null);
   const [ai, setAi] = useState(true), [later, setLater] = useState(false);
 
   const toast = useCallback((t: Toast) => {
@@ -80,7 +93,7 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
         return false;
       }
     },
-    edit: (event, focus) => setEditing({ event, focus }),
+    edit: (e, focus) => setModal({ edit: e, focus }), add: (machine, type) => setModal({ add: machine, type }), finish: (target) => setModal({ finish: target }),
   }), [profile, store, sync, view, ai, toast]);
 
   const queued = data.outbox.length;
@@ -105,23 +118,26 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
     if (status === 'sin-sesion') return <Stuck title="Hay que volver a entrar" action="Entrar" onAction={askSignIn}>La sesión se cerró. Entrá otra vez y traemos tus datos a este teléfono.</Stuck>;
     return <Splash text="Trayendo tus datos…" />;
   }
-  if (!data.machines.size && !data.events.size && !later) return <AppContext value={api}><FleetScreen onDone={() => { setLater(true); go(''); }} /><Toasts list={toasts} /></AppContext>;
+  if (!data.machines.size && !data.events.size && !later) return <AppContext value={api}><FleetScreen onDone={() => { setLater(true); go('maquinas'); }} /><Toasts list={toasts} /></AppContext>;
 
   return (
     <AppContext value={api}>
       <div className="app">
         <nav className="nav night" aria-label="Secciones">
           <span className="nav-brand"><Mark size={36} /><span><b>Mechagro</b><small>{profile.org.name}</small></span></span>
-          {NAV.map(([tab, label, icon]) => (
-            <a key={tab} href={`#/${tab}`} aria-current={route.tab === tab ? 'page' : undefined}>
+          {(side ? SIDE_NAV : NAV).map(([tab, label, icon]) => (
+            <a key={tab} href={`#/${tab}`} className={tab === 'registrar' ? 'reg' : undefined}
+              // Ya en Registrar, el micrófono de la barra también escucha.
+              onClick={tab === 'registrar' && route.tab === tab && canListen() ? (e) => { e.preventDefault(); talk(); } : undefined} aria-current={route.tab === tab ? 'page' : undefined}>
               <span className="nav-i"><Icon name={icon} />{tab === 'atender' && todo > 0 && <i>{todo > 99 ? '99+' : todo}</i>}</span>{label}
               {tab === 'atender' && todo > 0 && <span className="sr">, {plural(todo, 'cosa')}</span>}
             </a>))}
         </nav>
         <header className="top night"><span className="top-b"><Mark size={30} /><b>{profile.org.name}</b></span><Status status={status} view={data.outbox.filter((o) => o.kind !== 'interpret' && !o.failed).length} failed={data.outbox.filter((o) => o.failed).length} onRetry={() => void sync.run()} /></header>
-        <main className="page">
+        <main className={SHEETS.includes(route.tab) ? 'page wide' : 'page'}>
           {/* Registrar queda siempre montada: al ir y volver no se pierde lo que se estaba cargando. */}
-          <Safe><LogScreen hidden={route.tab !== ''} /></Safe>
+          <Safe><LogScreen hidden={route.tab !== 'registrar'} /></Safe>
+          {route.tab === 'maquinas' && view.machines.length > 0 && <>{!side && !route.id && <Say />}<MachineTabs current={route.id} /></>}
           <Safe key={route.tab + (route.id ?? '')}>
             {route.tab === 'atender' && <TodoScreen />}
             {route.tab === 'maquinas' && (route.id ? <MachineScreen id={route.id} /> : <MachinesScreen />)}
@@ -129,12 +145,16 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
             {route.tab === 'mas' && <MoreScreen />}
           </Safe>
         </main>
-        {editing && <EventEditor key={editing.event.id} event={data.events.get(editing.event.id) ?? editing.event} focus={editing.focus} onClose={() => setEditing(null)} />}
+        {modal && ('edit' in modal ? <EventEditor key={modal.edit.id} event={data.events.get(modal.edit.id) ?? modal.edit} focus={modal.focus} onClose={close} />
+          : 'add' in modal ? <EventEditor key="nuevo" machine={modal.add} type={modal.type} onClose={close} /> : <CloseSheet key="cerrar" target={modal.finish} onClose={close} />)}
         <Toasts list={toasts} />
       </div>
     </AppContext>
   );
 }
+
+/** Contar algo desde el inicio, a un toque. */
+const Say = () => <div className="say night"><a href="#/registrar">¿Qué pasó? Contalo…</a>{canListen() && <Button icon="mic" onClick={() => talk()}>Hablar</Button>}</div>;
 
 function Status({ status, view: waiting, failed, onRetry }: { status: SyncState; view: number; failed: number; onRetry: () => void }) {
   if (status === 'sin-sesion') return <button type="button" className="status wn" onClick={askSignIn}><Icon name="offline" size={18} />Volvé a entrar</button>;

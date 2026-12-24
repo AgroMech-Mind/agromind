@@ -39,6 +39,21 @@ export function plausibleReading(reading: number, current: number, u: Unit): boo
   return current === 0 || (reading >= current && reading <= current + METER[u].jump);
 }
 
+/**
+ * ¿Entra esta lectura entre las otras de la máquina, en su fecha? Al cargar historial viejo, lo que marcaba en marzo
+ * se compara con lo de marzo: tiene que ser más que la lectura de antes y menos que la de después.
+ */
+export function readingFits(m: Machine, events: readonly LogEvent[], e: Pick<LogEvent, 'id' | 'occurred_at'> & { reading: number }): boolean {
+  const at = ms(e.occurred_at), born = ms(m.created_at), base = Number(m.base_hours);
+  const others = events.filter((x) => x.machine_id === m.id && x.id !== e.id && !x.voided_at && x.reading != null && x.reading_ok).sort(byNewest);
+  const before = others.find((x) => ms(x.occurred_at) <= at), after = others.filter((x) => ms(x.occurred_at) > at).at(-1);
+  // Lo que marcaba al cargarla vale como una lectura de ese día.
+  const next = after && (at >= born || base === 0 || ms(after.occurred_at) < born) ? Number(after.reading) : at < born && base > 0 ? base : Infinity;
+  if (e.reading > next) return false;
+  if (at < born) return !before || e.reading >= Number(before.reading);
+  return plausibleReading(e.reading, machineHours(m, events.filter((x) => x.id !== e.id), at), unitOf(m));
+}
+
 /** Horas por día al ritmo de los últimos meses, o null si todavía no hay con qué calcularlo. */
 export function dailyUse(m: Machine, events: readonly LogEvent[], now: number): number | null {
   const own = events.filter((e) => e.machine_id === m.id && !e.voided_at && ((e.reading != null && e.reading_ok) || e.worked != null));

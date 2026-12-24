@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { alDia, anotar, caja, CLAVE, entrar, ir, mirar, vencer } from './ayuda';
+import { alDia, anotar, caja, CLAVE, entrar, inicio, ir, mirar, vencer } from './ayuda';
 import { campo } from './datos';
 
 const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -82,7 +82,7 @@ test('con poca señal, al entrar se ve que está trabajando', async ({ page }) =
   await page.waitForTimeout(500);
   await expect(boton(page, 'Entrar')).toBeHidden(); // si volviera a decir «Entrar», parecería que no pasó nada
   llega();
-  await expect(caja(page)).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
 });
 
 test('la primera vez sin señal lo dice, y sigue cuando vuelve', async ({ page }) => {
@@ -96,7 +96,7 @@ test('la primera vez sin señal lo dice, y sigue cuando vuelve', async ({ page }
   await avisa();
   sinSenal = false;
   await boton(page, 'Probar de nuevo').click();
-  await expect(caja(page)).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
 });
 
 test('si venció la sesión, al volver a entrar el campo abre sin esperar a la red y lo anotado se envía', async ({ page }) => {
@@ -111,7 +111,7 @@ test('si venció la sesión, al volver a entrar el campo abre sin esperar a la r
   await expect(page.getByLabel('Correo')).toHaveValue(c.email);
   await page.route('**/rest/v1/memberships*', noContesta);
   await llenar(page, c.email);
-  await expect(caja(page)).toBeVisible();
+  await expect(caja(page)).toBeVisible(); // sigue donde estaba, en Registrar
   await alDia(page);
   expect((await c.db.from('events').select('id').eq('type', 'falla')).data).toHaveLength(1);
 });
@@ -133,5 +133,5 @@ test('si el teléfono no deja abrir lo guardado, lo dice y se puede probar de nu
   await expect(page.getByRole('heading', { name: 'No se pudo abrir lo guardado' })).toBeVisible();
   await page.evaluate(() => sessionStorage.setItem('anda', 'sí'));
   await boton(page, 'Probar de nuevo').click();
-  await expect(caja(page)).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
 });

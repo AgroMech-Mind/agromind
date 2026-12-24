@@ -1,13 +1,15 @@
 import { useSyncExternalStore } from 'react';
 
-export const TABS = ['', 'atender', 'maquinas', 'numeros', 'mas'] as const;
+export const TABS = ['maquinas', 'atender', 'registrar', 'numeros', 'mas'] as const;
 export type Tab = (typeof TABS)[number];
 export interface Route { tab: Tab; id: string | null; query: URLSearchParams }
 
-function parse(hash: string): Route {
-  const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
-  const [tab = '', id = null] = path.split('/');
-  return { tab: (TABS as readonly string[]).includes(tab) ? (tab as Tab) : '', id: id || null, query: new URLSearchParams(query) };
+/** Lo primero que se ve son las máquinas. Las direcciones que quedaron en los atajos del teléfono, de cuando se abría en Registrar, siguen llevando ahí. */
+export function parse(hash: string): Route {
+  const [path = '', q = ''] = hash.replace(/^#\/?/, '').split('?');
+  const [name = '', id = ''] = path.split('/'), query = new URLSearchParams(q);
+  const tab = TABS.find((t) => t === name) ?? (['dictar', 'compartido', 'maquina'].some((k) => query.has(k)) ? 'registrar' : 'maquinas');
+  return { tab, id: tab === 'maquinas' ? id || null : null, query };
 }
 
 let current = parse(location.hash);

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { alDia, anotar, entrar, ir } from './ayuda.ts';
+import { alDia, anotar, entrar, hace, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('los números coinciden con la base, también lo que no tiene máquina, y la planilla sale completa', async ({ page }) => {
@@ -15,6 +15,7 @@ test('los números coinciden con la base, también lo que no tiene máquina, y l
   const suma = (f: (e: NonNullable<typeof data>[number]) => number | null) => data!.reduce((a, e) => a + Number(f(e) ?? 0), 0);
   const es = (n: number) => n.toLocaleString('es-AR'), pesos = suma((e) => (e.currency === 'ARS' ? e.cost : 0));
   const tablero = page.locator('section', { has: page.getByRole('heading', { name: 'Gastado en total' }) });
+  await expect(tablero.getByRole('heading')).toHaveText(new RegExp(`^Gastado en total del \\d\\d/\\d\\d/\\d{4} al ${hace(0)}$`));
   await expect(tablero.locator('p b')).toHaveText([`$ ${es(pesos)}`, `US$ ${es(suma((e) => (e.currency === 'USD' ? e.cost : 0)))}`]);
   await expect(tablero.locator('div', { hasText: 'Gasoil' }).locator('dd')).toHaveText(`${es(suma((e) => (e.type === 'comb' ? e.liters : 0)))} L`);
 
@@ -35,6 +36,9 @@ test('los números coinciden con la base, también lo que no tiene máquina, y l
   const texto = readFileSync(await (await baja).path(), 'utf8'), filas = texto.trim().split('\r\n');
   expect(texto.charCodeAt(0)).toBe(0xfeff);
   expect(filas[0]).toContain('Fecha;Hora;Máquina');
+  // Cada rotura dice cuándo se arregló, cuánto llevó y con qué.
+  const k = (x: string) => filas[0]!.split(';').indexOf(x), rota = filas.map((f) => f.split(';')).find((f) => f[k('Detalle')] === 'Se cortó la correa de la noria')!;
+  expect([rota[0], rota[k('Se arregló o se hizo')], rota[k('Días que llevó')], rota[k('Con qué')]]).toEqual([hace(260), hace(258), '2', 'Correa nueva']);
   expect(filas).toHaveLength(data!.length + 1 + 5); // más el alta de cada máquina
 });
 
@@ -52,7 +56,7 @@ test('las horas y los kilómetros no se mezclan', async ({ page }) => {
   await entrar(page, c.email);
   await ir(page, 'Números');
   await expect(page.locator('.total')).toContainText(/Combustible[\d.]+\sLHoras y km[\d.,]+\sh1\.000\skmFallas\d/);
-  const tractores = page.locator('.card', { has: page.getByRole('heading', { name: 'Máquina por máquina' }) }), camionetas = page.locator('.card', { has: page.getByRole('heading', { name: 'Camioneta' }) });
+  const tractores = page.getByRole('table', { name: 'Máquina por máquina' }), camionetas = page.getByRole('table', { name: 'Camioneta' });
   await expect(tractores.getByRole('row', { name: /John Deere 6155M/ })).toBeVisible();
   await expect(tractores.getByRole('row', { name: /Toyota Hilux/ })).toHaveCount(0);
   await expect(camionetas.getByRole('row', { name: /Toyota Hilux/ })).toContainText(/\$\s17010,21\.000/); // $ 170 por kilómetro, 10,2 litros cada 100, 1.000 km
@@ -75,10 +79,10 @@ test('los números entran enteros en cualquier pantalla, sin nada colgado ni enc
     expect(await page.evaluate(() => {
       const cajas = (q: string) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()), renglones = (q: string) => new Set(cajas(q).map((r) => Math.round(r.top))).size;
       const letras = (q: string) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });
-      const meses = letras('.cols-p small'), [tarjeta] = cajas('.table'), [tabla] = cajas('.table table');
+      const meses = letras('.cols-p small'), [tarjeta] = cajas('.by .pl'), [tabla] = cajas('.by .pl table');
       return {
         corrida: document.documentElement.scrollWidth - innerWidth, periodos: renglones('[aria-label="Período"] button'), datos: renglones('.total .facts > div'),
-        encimados: meses.filter((r, i) => i && r.left < meses[i - 1]!.right + 2).length, escala: letras('.cols-y span').filter((r) => r.height > 20).length, tabla: tabla!.right <= tarjeta!.right - 16,
+        encimados: meses.filter((r, i) => i && r.left < meses[i - 1]!.right + 2).length, escala: letras('.cols-y span').filter((r) => r.height > 20).length, tabla: tabla!.right <= tarjeta!.right,
       };
     }), `a ${width}`).toEqual({ corrida: 0, periodos: 1, datos: 1, encimados: 0, escala: 0, tabla: true });
   }

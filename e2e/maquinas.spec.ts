@@ -1,12 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, entrar, ir, mirar } from './ayuda.ts';
+import { alDia, anotar, entrar, hace, hoja, ir, mirar, renglon } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('cada tipo de máquina tiene su propio dibujo, y entra entero', async ({ page }) => {
   const c = await campo('La Paz', { historia: false });
   await entrar(page, c.email);
-  await ir(page, 'Máquinas');
-  await page.getByRole('button', { name: 'Agregar' }).click();
+  await page.getByRole('button', { name: 'Agregar máquina' }).click();
   await page.getByRole('button', { name: 'Con formulario' }).click();
   const tipo = page.getByLabel('Qué es'), tipos = await tipo.locator('option').allTextContents(), dibujos = new Set<string>();
   for (const t of tipos) {
@@ -21,70 +20,136 @@ test('cada tipo de máquina tiene su propio dibujo, y entra entero', async ({ pa
   expect(dibujos.size).toBe(tipos.length);
 });
 
-test('la lista dice de un vistazo cuál tiene problemas, y la ficha entra en un teléfono angosto', async ({ page }) => {
+test('el inicio muestra toda la maquinaria: cómo está cada una, desde cuándo y qué le toca', async ({ page }) => {
+  const c = await campo('La Paz');
+  await entrar(page, c.email);
+  const planilla = page.getByRole('table', { name: `Máquinas al ${hace(0)}` }), nombres = planilla.locator('tbody a.open'), de = (m: string) => renglon(page, /^Máquinas al/, m);
+  // Arriba lo que tiene problemas; lo demás, siempre en el orden en que se cargó.
+  await expect(nombres).toHaveText(['New Holland CR 7.90', 'El Rojo', 'John Deere 6155M', 'Metalfor 3200', 'Cestari']);
+  for (const x of ['Falla crítica', `Levanta temperaturadesde ${hace(1)}`, 'Revisar correas']) await expect(de('New Holland CR 7.90')).toContainText(x);
+  for (const x of ['Para revisar', `Hace ruido la caja en sextadesde ${hace(3)}`, 'Engrase general']) await expect(de('El Rojo')).toContainText(x);
+  await expect(de('John Deere 6155M')).toContainText(/[\d.]+\sh.*al \d\d\/\d\d\/\d{4}.*Operativa.*Service/);
+  await expect(de('Cestari')).toContainText('Operativa');
+
+  // Cuántas hay de cada una, y tocando se ven solo esas.
+  const estados = page.getByRole('group', { name: 'Ver según el estado' }).getByRole('button');
+  await expect(estados).toHaveText(['1Falla crítica', '1Para revisar', '3Operativas']);
+  await estados.nth(1).click();
+  await expect(nombres).toHaveText(['El Rojo']);
+  await mirar(page);
+  await estados.nth(1).click();
+  await expect(nombres).toHaveCount(5);
+
+  // Tocando el renglón en cualquier parte se abre su hoja, y con las solapas se pasa de una a otra.
+  await de('El Rojo').getByText('Para revisar').click();
+  const titulo = page.getByRole('heading', { level: 1 }).last(), solapas = page.getByRole('navigation', { name: 'Hojas' }).getByRole('link');
+  await expect(titulo).toHaveText('El Rojo');
+  await expect(page.locator('.who')).toContainText(`Para revisardesde ${hace(3)}`);
+  await expect(solapas).toHaveText(['Todas', 'John Deere 6155M', 'El Rojo, para revisar', 'New Holland CR 7.90, falla crítica', 'Metalfor 3200', 'Cestari']);
+  await expect(hoja(page, 'El Rojo')).toHaveAttribute('aria-current', 'page');
+  await hoja(page, 'Metalfor 3200').click();
+  await expect(titulo).toHaveText('Metalfor 3200');
+  await hoja(page, 'Todas').click();
+  await expect(nombres).toHaveCount(5);
+});
+
+test('en la computadora la planilla tiene todas las columnas y se ordena tocando el título', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const c = await campo('La Paz');
+  await entrar(page, c.email);
+  const planilla = page.getByRole('table', { name: /^Máquinas al/ }), nombres = planilla.locator('tbody a.open'), titulo = (name: string) => planilla.getByRole('button', { name, exact: true });
+  await expect(planilla.getByRole('columnheader')).toHaveText(['Máquina', 'Estado', 'Próximo mantenimiento', 'Horas', 'Último registro', 'Gastado en 12 meses']);
+  await titulo('Horas').click();
+  await expect(nombres).toHaveText(['El Rojo', 'John Deere 6155M', 'New Holland CR 7.90', 'Metalfor 3200', 'Cestari']);
+  await titulo('Máquina').click();
+  await expect(nombres).toHaveText(['Cestari', 'El Rojo', 'John Deere 6155M', 'Metalfor 3200', 'New Holland CR 7.90']);
+  await titulo('Próximo mantenimiento').click();
+  await expect(nombres.first()).toHaveText('El Rojo'); // el engrase está vencido
+  // Las horas y lo gastado, tal como están en la base.
+  const { data: m } = await c.db.from('machines').select('hours').eq('id', c.deere.id).single(), hace12 = new Date(Date.now() - 365 * 864e5).toISOString();
+  const { data: g } = await c.db.from('events').select('cost').eq('machine_id', c.deere.id).eq('currency', 'ARS').gte('occurred_at', hace12);
+  const fila = renglon(page, /^Máquinas al/, 'John Deere 6155M');
+  await expect(fila).toContainText(`${Number(m!.hours).toLocaleString('es-AR')}\u00a0h`);
+  await expect(fila).toContainText(`$\u00a0${g!.reduce((a, e) => a + Number(e.cost ?? 0), 0).toLocaleString('es-AR')}`);
+});
+
+test('de un vistazo se ve cuál tiene problemas, y la hoja entra en un teléfono angosto', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const c = await campo('La Paz');
   await entrar(page, c.email);
-  await ir(page, 'Máquinas');
-  const color = (nombre: RegExp) => page.getByRole('link', { name: nombre }).locator('.ti').evaluate((e) => getComputedStyle(e).backgroundColor);
-  await expect(page.getByRole('link', { name: /New Holland CR 7\.90/ })).toContainText('Falla crítica');
-  expect(new Set([await color(/New Holland/), await color(/El Rojo/), await color(/John Deere/)]).size, 'crítica, para revisar y operativa').toBe(3);
-  expect(await color(/John Deere/)).toBe(await color(/Metalfor/));
+  const color = (m: string) => renglon(page, /^Máquinas al/, m).locator('.st').evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(new Set([await color('New Holland'), await color('El Rojo'), await color('John Deere')]).size, 'crítica, para revisar y operativa').toBe(3);
+  expect(await color('John Deere')).toBe(await color('Metalfor'));
 
-  // Con apodo, el texto no dice qué es: se lo dice el dibujo, y a quien no lo ve, el lector de pantalla.
-  await page.getByRole('link', { name: /Tractor.*El Rojo.*Case IH Puma 185/ }).click();
+  await page.getByRole('link', { name: 'El Rojo', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'El Rojo' })).toBeVisible();
+  // Con apodo, el texto no dice qué es: se lo dice el dibujo, y a quien no lo ve, el lector de pantalla.
+  await expect(page.locator('.who')).toContainText(/Tractor.*El Rojo.*Case IH Puma 185/);
   await mirar(page);
-  const { horas, boton, titulo, corrida } = await page.evaluate(() => {
+  const { horas, boton, titulo } = await page.evaluate(() => {
     const r = document.createRange(), t = [...document.querySelectorAll('h2')].find((h) => h.textContent === 'Mantenimiento')!;
     r.selectNodeContents(document.querySelector('.hero-h b')!);
-    return { horas: r.getBoundingClientRect().right, boton: document.querySelector('.hero .btn')!.getBoundingClientRect().left, titulo: t.getBoundingClientRect().height, corrida: document.documentElement.scrollWidth - innerWidth };
+    return { horas: r.getBoundingClientRect().right, boton: document.querySelector('.hero .btn')!.getBoundingClientRect().left, titulo: t.getBoundingClientRect().height };
   });
   expect(horas, 'las horas no quedan debajo del botón').toBeLessThanOrEqual(boton);
   expect(titulo, 'el título va en un renglón').toBeLessThan(30);
-  expect(corrida).toBe(0);
-  await expect(page.locator('.hero')).toContainText(/Gastado en 12 meses\$\s[\d.]+Gasoil en 12 meses[\d.]+\sLConsumo[\d,]+\sL\/h/);
+  await expect(page.locator('.hero')).toContainText(/En los últimos 12 mesesGastado\$\s[\d.]+Gasoil[\d.]+\sLConsumo[\d,]+\sL\/h/);
+});
+
+test('las planillas entran enteras en cualquier pantalla: nada se corre ni se corta', async ({ page }) => {
+  const c = await campo('La Paz');
+  await entrar(page, c.email);
+  for (const width of [320, 360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const ruta of ['maquinas', `maquinas/${c.rojo.id}`, `maquinas/${c.cosechadora.id}`, 'atender', 'registrar']) {
+      await page.goto(`/app/#/${ruta}`);
+      await expect(page.getByRole('table').last()).toBeVisible();
+      expect(await page.evaluate(() => ({
+        corrida: document.documentElement.scrollWidth - innerWidth,
+        cortadas: [...document.querySelectorAll('.pl')].filter((p) => p.scrollWidth > p.clientWidth + 1).map((p) => p.querySelector('caption')!.textContent),
+        encimadas: [...document.querySelectorAll('.pl td, .pl th')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent),
+      })), `${ruta.split('/')[0]} a ${width}`).toEqual({ corrida: 0, cortadas: [], encimadas: [] });
+    }
+  }
 });
 
 test('una camioneta va en kilómetros desde que se carga', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const c = await campo('La Paz', { historia: false });
   await entrar(page, c.email);
-  await ir(page, 'Máquinas');
-  await page.getByRole('button', { name: 'Agregar' }).click();
+  await page.getByRole('button', { name: 'Agregar máquina' }).click();
   await page.getByLabel('Una por renglón').fill('Toyota Hilux 2019, 184.900 km');
   await expect(page.getByRole('dialog')).toContainText(/Toyota Hilux\s*Camioneta · 2019 · 184\.900\skm/);
   await page.getByRole('dialog').getByRole('button', { name: /^Agregar/ }).click();
   await expect(page.getByRole('heading', { name: 'Toyota Hilux' })).toBeVisible();
 
   // Seis cifras no entran al lado del botón en un teléfono angosto: el botón pasa abajo, no encima.
-  const ficha = page.locator('.hero'), encima = () => ficha.evaluate((h) => { const r = document.createRange(); r.selectNodeContents(h.querySelector('.hero-h b')!); const a = r.getBoundingClientRect(), b = h.querySelector('.btn')!.getBoundingClientRect(); return a.right > b.left && a.bottom > b.top && a.top < b.bottom; });
-  await expect(ficha).toContainText(/184\.900\skm/);
+  const hojaH = page.locator('.hero'), encima = () => hojaH.evaluate((h) => { const r = document.createRange(); r.selectNodeContents(h.querySelector('.hero-h b')!); const a = r.getBoundingClientRect(), b = h.querySelector('.btn')!.getBoundingClientRect(); return a.right > b.left && a.bottom > b.top && a.top < b.bottom; });
+  await expect(hojaH).toContainText(/184\.900\skm/);
   expect(await encima()).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 
   await mirar(page);
   await page.getByRole('button', { name: 'Programar' }).click();
-  const hoja = page.getByRole('dialog');
-  await hoja.getByRole('button', { name: 'Service (aceite y filtros)' }).click();
-  await expect(hoja.getByLabel('Cada cuántos kilómetros')).toHaveValue('10000');
-  await expect(hoja).toContainText(/El próximo, a los 194\.900\skm/);
-  await hoja.getByRole('button', { name: 'Guardar' }).click();
+  const d = page.getByRole('dialog');
+  await d.getByRole('button', { name: 'Service (aceite y filtros)' }).click();
+  await expect(d.getByLabel('Cada cuántos kilómetros')).toHaveValue('10000');
+  await expect(d).toContainText(/El próximo, a los 194\.900\skm o el \d\d\/\d\d\/\d{4}/);
+  await d.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText(/Faltan 10\.000\skm/)).toBeVisible();
 
   await mirar(page);
   await page.getByRole('button', { name: /184\.900\skm/ }).click();
-  await hoja.getByLabel('¿Qué marca el cuentakilómetros?').fill('185300');
-  await hoja.getByRole('button', { name: 'Guardar' }).click();
-  await expect(ficha).toContainText(/185\.300\skm/);
+  await d.getByLabel('¿Qué marca el cuentakilómetros?').fill('185300');
+  await d.getByRole('button', { name: 'Guardar' }).click();
+  await expect(hojaH).toContainText(/185\.300\skm/);
   await expect(page.getByText(/Faltan 9\.600\skm/)).toBeVisible();
 
   await mirar(page);
   await ir(page, 'Máquinas');
-  await expect(page.getByRole('link', { name: /Toyota Hilux.*Camioneta.*185\.300\skm/ })).toBeVisible();
+  await expect(renglon(page, /^Máquinas al/, 'Toyota Hilux')).toContainText(new RegExp(`185\\.300\\skmal ${hace(0)}.*Service.*Faltan 9\\.600\\skm`));
 
   // Y al hablar: el service cierra lo programado, y el viaje suma.
-  await ir(page, 'Registrar');
   await anotar(page, 'Le hice el service a la camioneta a los 186 mil km, 210 mil pesos');
   await expect(page.getByRole('article').first()).toContainText(/186\.000\skm · \$\s210\.000.*El próximo, a los 196\.000\skm/s);
   await anotar(page, 'Fuimos a Rosario con la Hilux, 1.240 km');

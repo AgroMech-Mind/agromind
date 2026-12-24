@@ -1,5 +1,5 @@
 /** La página: la prueba usa el mismo lector de frases que la app. */
-import { amountsOf, machineName, unitIn } from '../lib/format';
+import { amountsOf, date, machineName, unitIn } from '../lib/format';
 import { typeLabel } from '../lib/meter';
 import { bestHeard, readPhrase, tellsMore, type ReaderMachine } from '../lib/reader';
 import { SEVERITY } from '../lib/types';
@@ -21,7 +21,7 @@ $('surcos').innerHTML = Array.from({ length: 44 }, (_, k) => {
 // ---------- La prueba ----------
 const M = (id: string, category: string, brand: string, model: string, hours: number, nickname: string | null = null): ReaderMachine => ({ id, category, brand, model, hours, nickname, internal_code: null });
 const fleet = [M('1', 'Tractor', 'John Deere', '6155M', 4820), M('2', 'Tractor', 'Case IH', 'Puma 185', 6120, 'El Rojo'), M('3', 'Cosechadora', 'New Holland', 'CR 7.90', 3100), M('4', 'Camioneta', 'Toyota', 'Hilux', 85200)];
-const PHRASES = ['Le cambié aceite y filtros al Rojo, 180 mil pesos', 'La cosechadora levanta temperatura', 'Engrasé el 6155 y al Rojo le cargué 200 litros de gasoil'];
+const PHRASES = ['Ayer le cambié aceite y filtros al Rojo, 180 mil pesos', 'La cosechadora levanta temperatura', 'Engrasé el 6155 y al Rojo le cargué 200 litros de gasoil'];
 
 const box = $<HTMLTextAreaElement>('frase'), list = $('leido'), notice = $('aviso'), mic = $<HTMLButtonElement>('hablar'), chips = $('frases');
 
@@ -47,7 +47,7 @@ function show(): void {
     const tone = e.type === 'falla' ? (level >= 2 ? 'er' : 'wn') : e.type === 'mant' ? 'ok' : e.type === 'pend' ? 'wn' : 'mu';
     const kind = e.type === 'falla' ? `Falla ${SEVERITY[level]!.toLowerCase()}` : typeLabel(e.type, u);
     return el('li', '', el('span', `t ${tone}`, icon(e.type)), el('b', '', m ? machineName(m) : '¿Qué máquina es?'),
-      el('p', '', el('span', '', e.doubt ? `¿${kind}?` : kind), ...(e.type === 'horas' && !tellsMore(e.title, m) ? [] : [e.title]), ...amountsOf(e, u).map((a) => el('span', '', a))));
+      el('p', '', el('span', '', e.doubt ? `¿${kind}?` : kind), ...(e.type === 'horas' && !tellsMore(e.title, m) ? [] : [e.title]), ...[...amountsOf(e, u), date(e.when ?? new Date())].map((a) => el('span', '', a))));
   }));
 }
 box.addEventListener('input', show);

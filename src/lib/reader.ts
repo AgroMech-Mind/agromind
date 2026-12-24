@@ -5,9 +5,12 @@
  * Prefiere preguntar antes que adivinar: si no reconoce qué pasó propone lo más probable y marca `doubt`,
  * y si no sabe de qué máquina se habla deja `machine_id` en null con las candidatas.
  */
+import { datesIn, type DateSaid } from './dates';
+import { dateKey } from './derive';
 import { BRAND_ALIAS, mend } from './hearing';
 import { METER, unitOf } from './meter';
 import { WITHOUT_METER, type Currency, type LogType, type Machine } from './types';
+import { fixesIt, visits } from './link';
 import { capitalize, parseNumber, plain, spokenNumbers, words } from './text';
 
 export type ReaderMachine = Pick<Machine, 'id' | 'category' | 'brand' | 'model' | 'nickname' | 'internal_code' | 'hours'>;
@@ -28,13 +31,19 @@ export interface ReadEvent {
   currency: Currency;
   /** El tipo es una suposición: hay que confirmarlo. */
   doubt: boolean;
+  /** Cuándo pasó, si lo dice: «ayer», «el lunes 21», «12/03/2025». */
+  when: Date | null;
+  /** Es el arreglo de la falla que se contó justo antes: «se rompió la correa y la cambié». Las dos cosas juntas, por si la falla ya estaba anotada. */
+  fixes: string | null;
 }
 export interface ReadResult {
   events: ReadEvent[];
   /** El resultado es claro: no hace falta la IA ni preguntar nada. */
   clear: boolean;
-  /** Cuándo pasó, si lo dice («ayer», «hace tres días»). */
+  /** Cuándo pasó lo primero que tiene fecha. */
   when: Date | null;
+  /** La fecha es aproximada: «el mes pasado», «en marzo». */
+  rough: boolean;
 }
 
 // ---------- Qué máquina ----------
@@ -332,24 +341,22 @@ const FUEL = /\b(gas ?oil|combustible|nafta|diesel|infinia|v ?power|de super)\b/
 const FILL = /\b(re)?(carg[a-z]*|llen[a-z]*|ech[a-z]*|puse|pusimos|puso|pusieron|meti|metimos|metio|agregue|agregamos|complete|completamos)\b/;
 const FLUID = /\b(aceite|refrigerante|agua|hidraulico|adblue|liquido|grasa)\b/;
 const SUPPLY = /\b(caldo|producto|glifosato|herbicida|insecticida|fungicida|fertilizante|urea|semillas?|grano)\b/;
-const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|vtv|rto|(le|se|les) (la |lo |las |los )?cambio|cambio (el|la|los|las)|cambio de (?!(marchas?|velocidad(es)?|primera|segunda|tercera|cuarta|quinta|sexta|lote|campo|cuadro|potrero|turno|tractor|maquina|planes|operario|chofer|tractorista|maquinista|cultivo|horario|rumbo)\b)[a-z]+|recambio|reparacion(es)?|revision|rectificacion|puesta a punto|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?|tren delantero|distribucion|amortiguadores|pastillas)|(puse|pusimos|puso|pusieron)(?! en ))\b/;
+const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|vtv|rto|(le|se|les) (la |lo |las |los )?cambio|(mecanicos?|tecnicos?|gomeros?|electricistas?|taller|gomeria|concesionari[oa]) ([a-z]+ ){0,4}?y (ya |me |nos )*(la|lo|las|los) cambio|cambio (el|la|los|las)|cambio de (?!(marchas?|velocidad(es)?|primera|segunda|tercera|cuarta|quinta|sexta|lote|campo|cuadro|potrero|turno|tractor|maquina|planes|operario|chofer|tractorista|maquinista|cultivo|horario|rumbo)\b)[a-z]+|recambio|reparacion(es)?|revision|rectificacion|puesta a punto|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?|tren delantero|distribucion|amortiguadores|pastillas)|(puse|pusimos|puso|pusieron)(?! en ))\b/;
 /** «Cambio aceite y filtros», «hice la colocación de la bomba»: el trabajo dicho como título. «Cambio trabado» habla de las marchas. */
 const JOB = /(^|[,.;:]|\by )\s*(cambio (?!(de|del|no|se|que|y|en|a|al|por|con|para|muy|esta|anda|salta|patina|duro|trabado|roto|pendiente|primera|segunda|tercera|cuarta|quinta|sexta)\b)[a-z]{3,}|((le |les |se |se le )?(hice|hicimos|hizo|hicieron) )?((la|una) )?(instalacion|colocacion|regulacion|afinacion) )/;
 const GEARS = /\b(cajas?|palancas?|cables?|perillas?) de cambios?\b/g;
 const isWork = (t: string): boolean => MAINTENANCE.test(t.replace(GEARS, ' ')) || JOB.test(t);
-const FAILURE = /\b(romp[a-z]*|vencio|vencieron|vencid[oa]s?|aboll[a-z]*|ray(aron|ad[oa]s?)|chocad[oa]|a pata|(dejo|quede|quedamos|quedo) a pie|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona|[a-z]+(ando|iendo)) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|enfri|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (me |le |nos )?(paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|no (quedo|quedaron|esta|estan|volvio|volvieron) (a )?(bien|list[oa]s?|del todo|(and|arranc|funcion)[a-z]+)|(esta|anda|quedo|se puso) (muy |re |medio )?dur[oa]|entra (aire|agua|tierra|polvo)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
+const FAILURE = /\b(romp[a-z]*|perdian?|no (tiene|tienen|tenia|tenian) (fuerza|potencia|presion|frenos?|luz|luces|corriente)|vencio|vencieron|vencid[oa]s?|aboll[a-z]*|ray(aron|ad[oa]s?)|chocad[oa]|a pata|(dejo|quede|quedamos|quedo) a pie|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona|[a-z]+(ando|iendo)) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|enfri|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (me |le |nos )?(paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|no (quedo|quedaron|esta|estan|volvio|volvieron) (a )?(bien|list[oa]s?|del todo|(and|arranc|funcion)[a-z]+)|(esta|anda|quedo|se puso) (muy |re |medio )?dur[oa]|entra (aire|agua|tierra|polvo)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
 const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene|arranco) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|(ya|volvio a|volvieron a) (anda[nr]?|arranc(o|a[nr]?)|funciona[nr]?)|(quedo|quedaron|esta|estan) list[oa]s?|cambio de (lote|campo|cuadro|potrero|turno|tractor|maquina)|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|vendi|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo ([\d.,]+ [a-z]+ )?en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|(el|del|al|un|pag[a-z]+) seguro|seguro (de|del|contra)|patente|peajes?|multas?|pas(e|amos|o) a buscar|llegaron|hect?areas|has|termin(e|o|amos|aron) (de |el |la |los |las )?(lotes?|campo|cuadro|potrero|siembra|cosecha|sembrar|cosechar|fumigar|pulverizar|arar))\b/;
 /** Lo que entró por una venta no es un gasto. */
 const SOLD = /\bvend(i|imos|io|ieron)\b/;
-const BUYING = /\b(compr(e|o|amos|aron)|repuestos?|mano de obra|nuev[oa]s?)\b/;
+const BUYING = /\b(compr(e|o|amos|aron)|repuestos?|mano de obra|nuev[oa]s?|(vino|vinieron|llego|paso) (el|la|un|una) (mecanic|tecnic|gomer|electricist)[a-z]*)\b/;
 /** Con esto, una cifra suelta es lo que se pagó. */
 const PAID = /\b(pag(ue|amos|o|aron)|compr(e|o|amos|aron)|gast(e|amos|o|aron)|(me|nos|que) sali[oe]|salieron|costo|costaron|cobr(o|aron)|seguro|patente|peajes?|multas?|lavadero)\b/;
 /** «Le puse 40 mil a la camioneta»: es combustible, dicho en plata. */
 const FILLED = /\b(puse|pusimos|puso|pusieron|cargue|cargamos|cargo|cargaron|eche|echamos|meti|metimos)\s+(unos |como )?(\d{4,}|\d{1,3}\.\d{3})(?!\d)/;
 /** Una camioneta o un camión cargados como «Otra»: «180 mil» pueden ser kilómetros. */
 const VEHICLE = /\b(camionetas?|camion(es)?|chatas?|pick ?up|hilux|ranger|amarok|km|kilometros?)\b/;
-/** «…y la cambié»: el arreglo de la falla que se acaba de contar. */
-const REPAIR = /^\s*(ya )?(la|lo|las|los|se la|se lo) |\b(arregl|repar|solucion)/;
 
 /** «Arreglé la pérdida» es el arreglo, no la falla; «la arreglé y sigue perdiendo», sí. */
 const FIXED = /\b(arregle|arreglamos|arreglaron|repare|reparamos|repararon|solucione|solucionamos|solucionaron|(arreglo|reparo|soluciono|tape|tapamos) (la|el|las|los) |(quedo|quedaron|esta|estan) (arreglad|reparad|solucionad)[oa]s?)\b/;
@@ -366,6 +373,7 @@ function typeOf(t: string, a: Amounts): LogType | null {
     if ((/\btanques? llenos?\b/.test(t) || (FILL.test(t) && /\b(tanque|deposito)\b/.test(t))) && !other && !/\b(pulv|fumig)/.test(t)) return 'comb';
   }
   if (FILL.test(t) && FLUID.test(t) && !/\bno (me |se |le )?carg/.test(t)) return 'mant';
+  if (/\bno (?:(?:la|lo|las|los|se|le|me|nos|pud[a-z]*|quis[a-z]*) )*(?:arregl|repar(?!t)|solucion)[a-z]*/.test(t)) return 'pend';
   if (isWork(t)) return 'mant';
   if (FAILURE.test(t.replace(/parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*/g, ''))) return 'falla';
   if (a.reading != null || a.worked != null || a.km != null || a.ran != null) return 'horas';
@@ -388,7 +396,7 @@ function guess(t: string, a: Amounts): LogType {
   return 'falla';
 }
 
-const CRITICAL = /\b(no (me )?(arranc|and|funcion|fren)[a-z]*|no (quiso|quiere) arrancar|se (me |le |nos )?(paro|planto|apag[a-z]*)|se (me|nos) quedo(?! (trabad|pegad|clavad|abiert|cerrad|prendid|sin (gas|nafta|combus|luz|luces|aire)))|a pata|(dejo|quede|quedamos|quedo) a pie|parad[oa]|tirad[oa]|sin frenos?|romp[a-z]*|quebr[a-z]*|fundi[a-z]*|clavad[oa]|no da arranque|agua en el aceite|fuego|incendi[a-z]*|recal[ie]*nt[a-z]*|temperatura)\b/;
+const CRITICAL = /\b(no (me )?(arranc|and|funcion|fren)[a-z]*|no (quiso|quiere) arrancar|se (me |le |nos )?(paro|planto|apag[a-z]*)|se (me|nos) quedo(?! (trabad|pegad|clavad|abiert|cerrad|prendid|sin (gas|nafta|combus|luz|luces|aire)))|a pata|(dejo|quede|quedamos|quedo) a pie|parad[oa]|tirad[oa]|sin frenos?|romp[a-z]*|roturas?|quebr[a-z]*|fundi[a-z]*|clavad[oa]|no da arranque|agua en el aceite|fuego|incendi[a-z]*|recal[ie]*nt[a-z]*|temperatura)\b/;
 const HIGH = /\b(pierd[a-z]*|perd[a-z]*|fugas?|larg(a|ando) (aceite|agua)|potencia|fuerza|presion|humo|hume[a-z]*|alarmas?|alerta|testigos?|luz|codigos?|vibr[a-z]*|patin[a-z]*|calient[a-z]*)\b/;
 const MILD = /\b(leve|poco|poquito|apenas|detalle|menor|a veces|de a ratos)\b/;
 export const severityOf = (text: string): number => {
@@ -398,37 +406,22 @@ export const severityOf = (text: string): number => {
 
 // ---------- Cuándo ----------
 
-const DAYS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const blank = (t: string, spans: readonly { from: number; to: number }[]): string => spans.reduce((r, x) => r.slice(0, x.from) + ' '.repeat(x.to - x.from) + r.slice(x.to), t);
+const sameDay = (a: DateSaid, b: DateSaid): boolean => dateKey(a.date!) === dateKey(b.date!);
 
-/** Fecha pasada que nombra el texto, o null si habla de ahora. */
-export function readWhen(text: string, now: Date): Date | null {
-  const t = spokenDays(plain(text));
-  const back = (days: number) => { const d = new Date(now); d.setDate(d.getDate() - days); return d; };
-  if (/\b(anteayer|antes de ayer|antier)\b/.test(t)) return back(2);
-  if (/\b(ayer|anoche)\b/.test(t)) return back(1);
-  let m = /\bhace (\d{1,3}) (dias?|semanas?|mes(?:es)?)\b/.exec(t);
-  if (m) return back(Number(m[1]) * (m[2]!.startsWith('d') ? 1 : m[2]!.startsWith('s') ? 7 : 30));
-  if (/\b(la semana pasada)\b/.test(t)) return back(7);
-  m = /\bel (\d{1,2})(?:\/(\d{1,2})| de ([a-z]+))(?!\d)/.exec(t);
-  if (m) {
-    const day = Number(m[1]), month = m[2] ? Number(m[2]) - 1 : MONTHS.indexOf(m[3]!.replace('setiembre', 'septiembre'));
-    if (day >= 1 && day <= 31 && month >= 0 && month < 12) {
-      const d = new Date(now); d.setMonth(month, day);
-      if (d.getMonth() !== month) return null;
-      if (d > now) d.setFullYear(d.getFullYear() - 1);
-      return d;
-    }
+/** Saca de la frase las fechas, que se ven aparte. `t` es la misma frase en limpio y va a la par: «Le cambié ayer el aceite» → «Le cambié el aceite». */
+function undated(original: string, t: string, spans: readonly { from: number; to: number }[]): [string, string] {
+  for (const { from, to } of [...spans].reverse()) {
+    let i = from, j = to;
+    const near = () => { while (i > 0 && /\s/.test(original[i - 1]!)) i--; while (j < original.length && /\s/.test(original[j]!)) j++; };
+    near();
+    const [a, b] = [original[i - 1], original[j]];
+    if (a === '(' && b === ')') { i--; j++; near(); } else if (/[,;:]/.test(a ?? '') && /[,;:.]/.test(b ?? '')) { i--; near(); }
+    const joint = i > 0 && j < original.length && !/[,;:.)]/.test(original[j]!) ? ' ' : '';
+    [original, t] = [original, t].map((x) => x.slice(0, i) + joint + x.slice(j)) as [string, string];
   }
-  m = new RegExp(`\\bel (?:${DAYS.join('|')})(?: pasado)?\\b`).exec(t);
-  if (m) {
-    const i = DAYS.findIndex((d) => m![0].includes(d)), diff = (now.getDay() - i + 7) % 7;
-    return back(diff || 7);
-  }
-  return null;
+  return [original, t];
 }
-const spokenDays = (t: string) => t.replace(/\bhace (un|una|dos|tres|cuatro|cinco|seis|siete|ocho|diez|quince) (?=dia|semana|mes)/g, (_, w: string) =>
-  `hace ${({ un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, diez: 10, quince: 15 } as Record<string, number>)[w]} `);
 
 // ---------- El título ----------
 
@@ -535,7 +528,7 @@ function bare(text: string): string {
 /** Una cifra suelta: no es parte de una fecha, un código ni un decimal. */
 const LOOSE = /(^|[^\w.,/-])(\d+(?:[.,]\d+)*)(?![\w/-])/g;
 /** Lo que puede ir delante de una cantidad sin unidad. «En el lote 12» no entra. */
-const LEADS = /(?:^|[,;:]|\b(?:gas ?oil|combustible|nafta|diesel|con|unos|como|otros|hizo|trabajo|tiene|marca|va|va por|carg[a-z]*|llen[a-z]*|ech[a-z]*|puse|pusimos|puso|pusieron|met[a-z]*|agreg[a-z]*))\s*$/;
+const LEADS = /(?:^|[,;:]|\b(?:gas ?oil|combustible|nafta|diesel|con|hoy|unos|como|otros|hizo|trabajo|tiene|marca|va|va por|carg[a-z]*|llen[a-z]*|ech[a-z]*|puse|pusimos|puso|pusieron|met[a-z]*|agreg[a-z]*))\s*$/;
 /** «7.90» en una CR 7.90, «6.155» en un 6155: es el modelo, no una cantidad. */
 const isName = (n: string, names: Set<string>): boolean => names.has(String(parseNumber(n))) || names.has(n.replace(/\D/g, ''));
 const lastWord = (before: string): string => /([a-z0-9]+)\s*$/.exec(before)?.[1] ?? '';
@@ -593,8 +586,14 @@ const CONNECTOR = /\s(?:y|e|pero|ademas|tambien|despues|luego)(?=\s)/g, CONNECTO
 
 interface Group {
   from: number; to: number; type: LogType | null; ids: string[]; also: string[][]; a: Amounts; nameOnly: boolean;
+  /** Cuándo pasó, si lo dice. */
+  when: DateSaid | null;
+  /** La fecha abre lo que se cuenta: «Ayer se rompió la correa». */
+  opens: boolean;
   /** «…y al Puma»: repite el trabajo de este otro. */
   like?: Group;
+  /** «…y la cambié»: es el arreglo de esta falla. */
+  fixes?: Group;
 }
 
 /** «…, 200 al Puma», «…y al Puma a las 6130»: lo mismo que a la máquina anterior, con sus propias cifras. */
@@ -610,6 +609,10 @@ function repeats(prev: Group, t: string, a: Amounts, type: LogType | null, figur
   return prev.type === 'mant' && /^\s*(al?|en)\s/.test(t);
 }
 
+/** Lo que se cuenta, sin la fecha del principio: «Hoy sopleteamos el radiador». */
+const afterDate = (t: string): string => t.replace(/^(\s*)hoy(?=\s)/, '$1   ');
+/** «Cambié la correa que se rompió el lunes»: esa fecha es la de la rotura, y no de lo que se cuenta. */
+const BROKE = /\bque (?:(?:se|me|le|nos|ya) )*(?:habian? |estaban? )?(?:romp|rot|pinch|quebr|cort|sali|solt|fall|fund|part|gast|perd|qued|cay|trab)[a-z]*/;
 /** ¿Le faltaba esta cifra a lo que se venía contando? */
 const lacks = (g: Group, a: Amounts): boolean =>
   a.liters != null ? g.a.liters == null && (g.type === 'comb' || g.nameOnly)
@@ -618,12 +621,21 @@ const lacks = (g: Group, a: Amounts): boolean =>
 
 const add = (x: number | null, y: number | null) => (x == null ? y : y == null ? x : x + y);
 
+/** Mensajes copiados de WhatsApp: «[20/12/2026, 15:30] José: se rompió la manguera». Queda la fecha, y se va quién lo mandó. */
+const CHAT = /^\s*\[?(?:\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?\s?m\.?)?,\s*)?(\d{1,2}\/\d{1,2}(?:\/(?:\d{4}|\d\d))?)(?:,?\s+\d{1,2}:\d\d(?::\d\d)?(?:\s?[ap]\.?\s?m\.?)?)?\]?\s*(?:-\s*)?[^:\n]{1,40}:\s+/gim;
+
 export function readPhrase(input: string, machines: ReaderMachine[], selected: string | null = null, now = new Date()): ReadResult {
-  let original = input.normalize('NFC').trim();
+  let original = input.normalize('NFC').replace(CHAT, (all, day: string) => (/\]| - |\d:\d\d/.test(all) ? `el ${day} ` : all)).trim();
   if (plain(original).length !== original.length) original = plain(original);
   const names = allNames(machines);
   original = mend(bare(original), machines, names);
   let p = spokenNumbers(plain(original)); // antes de cortar: «treinta y cinco» es un solo número
+
+  // Las fechas se leen primero. En su lugar queda «hoy», que el resto del lector ya sabe saltear: «el lunes 21» no es una cifra ni un modelo.
+  const found = datesIn(p, now, names).filter((x) => x.date), dates = /[a-z0-9]/.test(blank(p, found)) ? found : [];
+  const said = p;
+  for (const x of dates) p = p.slice(0, x.from) + 'hoy'.padEnd(x.to - x.from) + p.slice(x.to);
+  const datesOf = (from: number, to: number): DateSaid[] => dates.filter((x) => x.from >= from && x.to <= to);
 
   // Si se habla de gastar se decide con la frase entera: el monto suele quedar solo en su fragmento.
   const whole = amounts(p, { ...anyOf(machines, names), trip: TRIP.test(p) }), named = mentioned(whole.rest, machines), pickups = machines.filter(inKm).map((m) => m.id);
@@ -644,11 +656,11 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     // Y en una camioneta las horas no cuentan: «estuvo 3 horas en el taller». Como «llevé el 6155 30 km» en un tractor.
     if (!mine.some(inKm)) a.km = a.ran = null;
     else if (mine.every(inKm)) a.reading = a.worked = null;
-    const figure = loneFigure(t, a.rest, ctx.names, mine);
-    let type = typeOf(t, a);
+    const figure = loneFigure(t, a.rest, ctx.names, mine), says = afterDate(t);
+    let type = typeOf(says, a);
     if (a.cost != null && a.liters == null && FILLED.test(t) && onlyNames(a.rest.replace(FILL, ' ').replace(/\b(les?|unos|como|hoy|ayer|ya)\b/g, ' '), machines)) type = 'comb';
     // «Cargué 180 al 6155», «gasoil: 180»: son litros, aunque no lo diga.
-    const fuel = type === 'comb' || (!type && (FUEL.test(t) || (guess(t, a) === 'comb' && mine.every(hasEngine))));
+    const fuel = type === 'comb' || (!type && (FUEL.test(t) || (guess(says, a) === 'comb' && mine.every(hasEngine))));
     if (fuel && a.liters == null && figure != null && figure >= 5 && figure <= 3000) { a.liters = figure; type = 'comb'; }
     return { a, ids, type, figure };
   };
@@ -684,10 +696,17 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     }
     return null;
   };
-  const clauses = pieces([0, p.length], /[.;\n!?]+(?=\s|$)|,(?=\s|$)/g);
+  const clauses = pieces([0, p.length], /[.;!?]+(?=\s|$)|,(?=\s|$)|\n+/g);
   for (let k = 0; k < clauses.length; k++) {
     const [from, to] = clauses[k]!, cut = nextMachine(p.slice(from, to));
     if (cut != null) clauses.splice(k, 1, [from, from + cut], [from + cut, to]);
+  }
+  // «Se rompió el lunes la cambiamos ayer»: dos fechas son dos cosas, si las dos partes dicen algo. «Cambié ayer la correa que se rompió el lunes», no.
+  for (let k = 0; k < clauses.length; k++) {
+    const [from, to] = clauses[k]!, t = p.slice(from, to), [a, b] = datesOf(from, to);
+    if (!a || !b || sameDay(a, b) || CONNECTOR_NEXT.test(t.slice(a.to - from, b.from - from)) || /\bque\b/.test(t.slice(a.to - from, b.from - from))) continue;
+    const cut = [...cutsIn(t, DEED).filter((x) => x > a.to - from && x < b.from - from), b.from - from, a.to - from].find((x) => says(t.slice(0, x)) && says(t.slice(x)));
+    if (cut) clauses.splice(k, 1, [from, from + cut], [from + cut, to]);
   }
   /** «Al 6155 le cargué 180 litros» empieza otro tema. «El 6155 quedó joya» cierra lo que se venía contando. */
   const opens = (t: string): boolean => {
@@ -711,6 +730,11 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     const other = parts.findIndex((x) => opens(p.slice(...x)));
     return parts.map(([from, to], k) => ({ from, to, whose, before: k < other && parts[k + 1]![0] > to }));
   });
+  // «…, ayer vino el mecánico y la cambió»: quién vino es parte de lo que hizo, y no de la rotura.
+  for (let k = 0; k + 1 < cuts.length; k++) {
+    const { from, to } = cuts[k]!, next = cuts[k + 1]!;
+    if (visits(p.slice(from, to)) && typeOf(p.slice(from, next.to), NOTHING) === 'mant') cuts.splice(k, 2, { ...next, from });
+  }
   // Con una máquina elegida, «pierde aceite y al 6155 le cargué 180»: lo primero es de la elegida.
   const first = selected ? cuts.findIndex(({ from, to }) => look(p.slice(from, to)).ids.length) : -1;
   const lead = first > 0 && opens(p.slice(cuts[first]!.from, cuts[first]!.to)) ? first : 0;
@@ -730,29 +754,48 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     // El horómetro no vuelve atrás: si solo puede ser de la otra máquina, es de esa. Y sin un «y» que las separe, de la más cercana.
     return before ? machines.some((m) => prev.ids.includes(m.id) && v >= m.hours && (inKm(m) || v < 5e4)) : gap(v, prev.ids) <= gap(v, whose);
   };
+  /** «Ayer, …»: la fecha quedó sola, y es de lo que sigue. */
+  let carry: DateSaid | null = null;
   for (const [k, { from, to, whose, before }] of cuts.entries()) {
-    const t = p.slice(from, to);
+    const t = p.slice(from, to), own = datesOf(from, to);
     if (!/[a-z0-9]/.test(t)) continue;
-    const { a, ids: own, type, figure } = look(t), last = groups.at(-1);
+    if (own.length && !/[a-z0-9]/.test(t.replace(/\bhoy\b/g, ''))) {
+      if (g && !(g as Group).when) (g as Group).when = own[0]!; else carry = own[0]!;
+      continue;
+    }
+    const { a, ids: named, type, figure } = look(t), last = groups.at(-1);
     // «Cargué gasoil al 6155, 200»: son los litros.
     if (last?.type === 'comb' && last.a.liters == null && a.liters == null && figure != null && figure >= 5 && figure <= 3000 && onlyFigures(t, a.rest, machines)) a.liters = figure;
-    const ids = own.length ? own : k < lead ? [selected!] : last && goesBack(last, t, a, whose, before) ? last.ids : whose;
-    const empty = !type && a.cost == null, nameOnly = empty && onlyNames(t, machines);
-    const open = (use: string[], like?: Group) => { g = { from, to, type: like ? like.type : type, ids: use, also: [], a, nameOnly, like }; groups.push(g); };
+    const ids = named.length ? named : k < lead ? [selected!] : last && goesBack(last, t, a, whose, before) ? last.ids : whose;
+    const empty = !type && a.cost == null, nameOnly = empty && onlyNames(t.replace(/\bhoy\b/g, '   '), machines);
+    const mine = own.find((x) => type !== 'mant' || !BROKE.test(p.slice(from, x.from))) ?? null, when: DateSaid | null = mine ?? carry;
+    const opens = mine ? !/[a-z0-9]/.test(p.slice(from, mine.from).replace(CONNECTOR_FIRST, '')) : carry != null;
+    carry = null;
+    const open = (use: string[], x: Partial<Group> = {}) => { g = { from, to, type: x.like ? x.like.type : type, ids: use, also: [], a, nameOnly, when, opens, ...x }; groups.push(g); };
     if (!g) { open(ids); continue; }
     const prev: Group = g;
     const common = ids.filter((k) => prev.ids.includes(k));
     if (ids.length && prev.ids.length && !common.length) { // otra máquina
-      if (nameOnly) { prev.also.push(ids); prev.to = to; }
-      else if (prev.nameOnly) Object.assign(prev, { also: [...prev.also, ids], type, a, to, nameOnly: false });
-      else open(ids, repeats(prev, t, a, type, figure, machines) ? prev.like ?? prev : undefined);
+      if (nameOnly && prev.type && when && prev.when && !sameDay(when, prev.when)) open(ids, { like: prev.like ?? prev });
+      else if (nameOnly) { prev.also.push(ids); prev.to = to; prev.when ??= when; }
+      else if (prev.nameOnly) Object.assign(prev, { also: [...prev.also, ids], type, a, to, nameOnly: false, when: prev.when ?? when });
+      else open(ids, repeats(prev, t, a, type, figure, machines) ? { like: prev.like ?? prev } : {});
       continue;
     }
-    const fixed = prev.type === 'falla' && type === 'mant' && REPAIR.test(t);
-    if (!type || !prev.type || type === prev.type || type === 'horas' || prev.type === 'horas' || (prev.type === 'falla' && type === 'pend') || fixed) {
+    const same = common.length ? common : ids.length ? ids : prev.ids;
+    // «…y la cambié»: la rotura y el arreglo son dos cosas, cada una con su fecha.
+    if (prev.type === 'falla' && (type === 'mant' || !type) && fixesIt(afterDate(t), p.slice(prev.from, prev.to), !type)) { open(same, { type: 'mant', also: prev.also, fixes: prev }); continue; }
+    // «Cargué 200 litros el lunes y 180 el jueves», «trabajó 8 horas ayer y hoy 10»: otro día es otra cosa.
+    if (when && prev.type && (prev.when ? !sameDay(when, prev.when) : opens)) {
+      const again = repeats(prev, t, a, type, figure, machines);
+      if (again || type) { open(same, again || (type === prev.type && justNames(a.rest, machines)) ? { like: prev.like ?? prev } : {}); continue; }
+    }
+    if (!type || !prev.type || type === prev.type || type === 'horas' || prev.type === 'horas' || (prev.type === 'falla' && type === 'pend')) {
       prev.to = to;
       prev.nameOnly = prev.nameOnly && nameOnly;
-      prev.type = fixed ? 'mant' : !prev.type || (prev.type === 'horas' && type) ? type ?? prev.type : prev.type;
+      // «No arranca, ayer andaba bien»: la fecha es de lo otro, y queda en el texto.
+      if (!prev.when && !(prev.type && !type && opens && !onlyFigures(t, a.rest, machines))) Object.assign(prev, { when, opens: opens && !prev.type });
+      prev.type = !prev.type || (prev.type === 'horas' && type) ? type ?? prev.type : prev.type;
       prev.ids = common.length ? common : prev.ids.length ? prev.ids : ids;
       const sameCurrency = prev.a.cost == null || a.cost == null || prev.a.currency === a.currency;
       prev.a = {
@@ -765,8 +808,13 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
         currency: prev.a.cost == null ? a.currency : prev.a.currency,
         rest: '',
       };
-    } else open(common.length ? common : ids.length ? ids : prev.ids);
+    } else open(same);
   }
+  // Una fecha vale para lo que se cuenta después, hasta la próxima. Lo de antes es del mismo día si la fecha lo cierra («… y engrasé ayer»), y de ahora si abre otra cosa («…. Ayer se rompió»).
+  const dated = groups.findIndex((x) => x.when);
+  for (const [k, x] of groups.entries()) x.when ??= k > dated ? groups[k - 1]?.when ?? null : groups[dated]!.opens ? null : groups[dated]!.when;
+  // Nada se arregla antes de romperse.
+  for (const x of groups) if (x.fixes && x.when && !x.fixes.when) x.fixes.when = x.when;
 
   // 3. Cada hecho, por cada máquina que nombra. Si el mensaje nombra una sola, vale para todos.
   const single = [...new Set(groups.filter((x) => x.ids.length === 1 && !x.also.length).map((x) => x.ids[0]!))];
@@ -779,9 +827,9 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       : machines.length === 1 ? machines[0]!.id : null;
     const m = machines.find((z) => z.id === machine_id) ?? null, km = m ? inKm(m) : x.a.km != null || x.a.ran != null;
     // «Al Puma le cambié el aceite, 95 mil, y pinchó la Hilux»: sabiendo de cuál es, ya se sabe que es plata.
-    const said = amounts(text, m && about.some(inKm) ? { ...ctx, about: [m], known: true } : ctx), { rest } = said;
+    const told = amounts(text, m && about.some(inKm) ? { ...ctx, about: [m], known: true } : ctx), { rest } = told;
     let { type } = x, { liters, cost, currency } = x.a, reading = km ? x.a.km : x.a.reading, worked = km ? x.a.ran : x.a.worked, doubt = false;
-    if (cost == null && about.some(inKm)) ({ cost, currency } = said);
+    if (cost == null && about.some(inKm)) ({ cost, currency } = told);
     if (SOLD.test(text)) cost = null;
     if (type === 'pend' && [...text.matchAll(DUE)].some((g) => parseNumber(g[1]!) * scale(g[2]) === reading)) reading = null;
     if (m && reading == null && type !== 'pend') {
@@ -797,14 +845,22 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       doubt = km ? reading == null : figure <= 1000;
     }
     // «El 6155 hizo 20 km», «trabajamos 5 horas con la camioneta»: no se suma, queda contado.
-    if (!type && m && (km ? said.reading ?? said.worked : said.km ?? said.ran) != null) type = 'nota';
-    if (!type) { type = guess(text, x.a); doubt = true; }
-    const own = titleOf(original.slice(x.from, x.to), text, several ? null : m, { ...x.a, cost, currency, reading, worked: type === 'horas' ? worked : null }), load = km ? 'Carga de combustible' : 'Carga de gasoil';
+    if (!type && m && (km ? told.reading ?? told.worked : told.km ?? told.ran) != null) type = 'nota';
+    if (!type) { type = guess(afterDate(text), x.a); doubt = true; }
+    // La fecha se ve aparte. Si es para adelante, o es otra, queda escrita.
+    const title = (from: number) => {
+      const all = datesOf(from, x.to), out = all.filter((d) => x.when && type !== 'pend' && !d.rough && (sameDay(d, x.when) || (d.to <= x.from && x.fixes?.when && sameDay(d, x.fixes.when))) && !/^\s+(?:al?|hasta)\s+(?:el\s+)?hoy\b/.test(p.slice(d.to)));
+      const text = all.reduce((r, d) => (out.includes(d) ? r : r.slice(0, d.from) + said.slice(d.from, d.to) + r.slice(d.to)), p).slice(from, x.to);
+      return titleOf(...undated(original.slice(from, x.to), text, out.map((d) => ({ from: d.from - from, to: d.to - from }))), several ? null : m, { ...x.a, cost, currency, reading, worked: type === 'horas' ? worked : null });
+    };
+    const own = title(x.from), load = km ? 'Carga de combustible' : 'Carga de gasoil';
     // «Le puse 40 mil a la Hilux»: sin la plata ni la máquina queda «Le puse».
-    const title = type === 'comb' && (x.like || /^(les? )?[a-z]+$/.test(plain(own))) ? load : (x.like && titles.get(x.like)) ?? own;
-    titles.set(x, title);
+    // «Engrasé el Puma y hoy el 6155»: del título del otro, solo lo que se hizo.
+    const again = () => { const one = titles.get(x.like!), at = one ? mentionsIn(plain(one), machines)[0] : null; return at && one!.length === plain(one!).length ? one!.slice(0, startOf(plain(one!), at)).trim() || one : one; };
+    const named = type === 'comb' && (x.like || /^(les? )?[a-z]+$/.test(plain(own))) ? load : x.like && type === 'horas' ? METER[km ? 'km' : 'h'].worked : (x.like && again()) ?? own;
+    titles.set(x, named);
     return {
-      machine_id, candidates: machine_id ? [] : ids, type, title,
+      machine_id, candidates: machine_id ? [] : ids, type, title: named,
       severity: type === 'falla' ? severityOf(text) : null,
       // «500 litros entre el Puma y el Massey»: no se sabe cuánto a cada una, no se inventa.
       reading: several ? null : reading,
@@ -813,10 +869,11 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
       cost: several ? null : cost,
       currency,
       doubt,
+      when: type === 'pend' ? null : x.when?.date ?? null,
+      fixes: x.fixes ? title(x.fixes.from) : null,
     };
   }));
   const clear = original.length <= 160 && events.length > 0 && events.every((v) => v.machine_id && !v.doubt)
-    && (events.length === 1 || events.every((v) => v.type === 'horas' || (v.type === 'comb' && v.liters != null)));
-  const when = events.length && events.every((v) => v.type !== 'pend') ? readWhen(original, now) : null;
-  return { events, clear, when };
+    && (events.length === 1 || (events.length === 2 && events[1]!.fixes != null) || events.every((v) => v.type === 'horas' || (v.type === 'comb' && v.liters != null)));
+  return { events, clear, when: events.find((v) => v.when)?.when ?? null, rough: groups.some((x) => x.when?.rough && x.type !== 'pend') };
 }

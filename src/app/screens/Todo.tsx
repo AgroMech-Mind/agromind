@@ -1,88 +1,69 @@
-/** Para atender: lo que está roto, lo que vence y lo que quedó pendiente. Cada cosa se cierra con un toque. */
-import { useId } from 'react';
-import { ago, dueText, machineName, plural } from '../../lib/format';
-import { resolve, voidEvent } from '../../lib/log';
+/** Para atender: lo que está roto, lo que vence y lo que quedó pendiente. Cada cosa se cierra desde su renglón. */
 import type { TaskStatus } from '../../lib/derive';
+import { ago, date, dueCell, dueWide, machineName, meter, plural } from '../../lib/format';
 import { SEVERITY, type LogEvent, type Machine } from '../../lib/types';
 import { useApp } from '../context';
 import { EventBlock } from '../parts/event';
-import type { IconName } from '../parts/icons';
-import { Badge, Button, Empty, Section, typeTone, useOnce } from '../parts/kit';
+import { Grid, all, type Col } from '../parts/grid';
+import { Badge, Button, Empty, Section, severityTone } from '../parts/kit';
 import { MachineIcon } from '../parts/machine';
+import { NARROW, PHONE, TABLET, WIDE, useRoom } from '../room';
 import { go } from '../router';
 
-/** Cierra algo y deja a mano agregar el costo o deshacer. */
-export function useResolve(): (target: Parameters<typeof resolve>[2], text: string) => Promise<void> {
-  const app = useApp(), once = useOnce();
-  return (target, text) => once(async () => {
-    const r = resolve(app.view, app.profile.org.id, target);
-    if (!r || !await app.save(r.changes)) return;
-    navigator.vibrate?.(40);
-    app.toast({ text, actions: [
-      { label: 'Agregar costo', run: () => app.edit(app.store.snapshot().events.get(r.event.id) ?? r.event, 'cost') },
-      { label: 'Deshacer', run: () => void app.save(voidEvent(app.store.snapshot(), r.event)) },
-    ] });
-  });
+const Which = ({ m }: { m: Machine | undefined }) => (m ? <span className="which"><MachineIcon category={m.category} />{machineName(m)}</span> : null);
+
+/** Lo que está roto o quedó pendiente, con la fecha desde la que está así. `own`: adentro de la hoja de una máquina, que no hace falta nombrar. */
+export function IssueTable({ list, label, own = false, most }: { list: readonly LogEvent[]; label: string; own?: boolean; most?: number }) {
+  const { view, edit, finish } = useApp(), room = Math.min(useRoom(), most ?? 9), phone = room < TABLET, of = (e: LogEvent) => view.data.machines.get(e.machine_id ?? '');
+  const photos = (e: LogEvent) => (e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length ?? 0 : 0), failures = list.every((e) => e.type === 'falla');
+  // Adentro de la máquina, fallas y pendientes van juntos y hay que distinguirlos.
+  const badge = (e: LogEvent) => (e.type === 'pend' ? <Badge tone="mu">Pendiente</Badge> : e.severity != null && <Badge tone={severityTone(e.severity)}>{SEVERITY[e.severity]}</Badge>);
+  const wide = (w: string) => (phone ? undefined : w), close = (e: LogEvent) => <Button kind="soft" aria-label={`${e.type === 'falla' ? 'Arreglada' : 'Hecho'}: ${e.title}`} onClick={() => finish({ issue: e })}>{e.type === 'falla' ? 'Arreglada' : 'Hecho'}</Button>;
+  const cols: Col<LogEvent>[] = [
+    { head: failures ? 'Se rompió' : 'Desde', kind: 'date', w: wide('108px'), tone: (e) => e.type === 'falla' && severityTone(e.severity), cell: (e) => <>{date(e.occurred_at)}<small>{ago(e.occurred_at, view.now)}</small></> },
+    ...(own ? [] : [{ head: 'Máquina', w: '25%', from: TABLET, cell: (e: LogEvent) => <a href={`#/maquinas/${e.machine_id}`} className="to"><Which m={of(e)} /></a> }]),
+    { head: failures ? 'Qué se rompió' : 'Qué es', kind: 'main', cell: (e) => <><button type="button" className="open">{e.title}</button>{phone && <span className="sub">{!own && <Which m={of(e)} />}{badge(e)}</span>}{photos(e) > 0 && <small>{plural(photos(e), 'foto')}</small>}{room === NARROW && close(e)}</> },
+    { head: failures ? 'Gravedad' : 'Tipo', w: '100px', from: TABLET, cell: badge },
+    { head: 'Cerrar', kind: 'act', w: wide('114px'), from: PHONE, cell: close },
+  ];
+  return <Grid label={label} cols={cols} groups={all(list)} id={(e) => e.id} onOpen={edit} most={most} />;
 }
 
-interface ItemProps {
-  title: string; machine?: Machine | false; badge?: { tone: string; icon?: IconName; text: string } | false; note: string;
-  onOpen: () => void; action: string; onDone: () => void;
-}
-/** Una cosa para atender: qué es a todo el ancho, y abajo de qué máquina y cómo viene. Se abre tocándola en cualquier parte y se cierra con el botón. */
-function Item({ title, machine, badge, note, onOpen, action, onDone }: ItemProps) {
-  const id = useId();
-  return (
-    <article className="card item">
-      <button type="button" className="item-t" aria-describedby={id} onClick={onOpen}><b>{title}</b></button>
-      <p className="item-m" id={id}>
-        {machine && <span className="item-w"><MachineIcon category={machine.category} />{machineName(machine)}</span>}
-        <small>{badge && <Badge tone={badge.tone} icon={badge.icon}>{badge.text}</Badge>}{note && <span>{note}</span>}</small>
-      </p>
-      <Button kind="soft" icon="check" aria-label={`${action}: ${title}`} onClick={onDone}>{action}</Button>
-    </article>
-  );
-}
-
-export function IssueCard({ e, showMachine = true }: { e: LogEvent; showMachine?: boolean }) {
-  const { view, edit } = useApp(), close = useResolve(), failure = e.type === 'falla';
-  const photos = e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length : 0;
-  // Adentro de la máquina, fallas y pendientes van en la misma lista y hay que distinguirlos.
-  const badge = failure ? e.severity != null && { tone: typeTone(e), icon: 'alert' as const, text: SEVERITY[e.severity]! } : !showMachine && { tone: 'wn', icon: 'flag' as const, text: 'Pendiente' };
-  return (
-    <Item title={e.title} machine={showMachine && e.machine_id ? view.data.machines.get(e.machine_id) : false} badge={badge}
-      note={[ago(e.occurred_at, view.now), photos ? plural(photos, 'foto') : ''].filter(Boolean).join(' · ')} onOpen={() => edit(e)}
-      action={failure ? 'Resuelta' : 'Hecho'} onDone={() => void close({ issue: e }, failure ? 'Falla resuelta' : 'Pendiente hecho')} />
-  );
-}
-
-export function TaskCard({ t, showMachine = true, onEdit }: { t: TaskStatus; showMachine?: boolean; onEdit?: () => void }) {
-  const { view } = useApp(), close = useResolve(), { main, rest } = dueText(t, view.now);
-  const tone = t.state === 'vencido' ? 'av' : t.state === 'pronto' && 'wn';
-  return (
-    <Item title={t.task.title} machine={showMachine && view.data.machines.get(t.task.machine_id)}
-      badge={tone && { tone, text: main }} note={tone ? rest : [main, rest].filter(Boolean).join(' · ')}
-      onOpen={() => (onEdit ? onEdit() : go(`maquinas/${t.task.machine_id}`))} action="Hecho" onDone={() => void close({ task: t.task }, `${t.task.title}: hecho`)} />
-  );
+/** Los mantenimientos programados: cuándo tocan, cuánto falta y cuándo se hizo el último. */
+export function TaskTable({ list, label, own = false, onOpen, most }: { list: readonly TaskStatus[]; label: string; own?: boolean; onOpen: (t: TaskStatus) => void; most?: number }) {
+  const { view, finish } = useApp(), room = Math.min(useRoom(), most ?? 9), phone = room < TABLET, of = (t: TaskStatus) => view.data.machines.get(t.task.machine_id);
+  const tone = (t: TaskStatus) => (t.state === 'vencido' ? 'av' : t.state === 'pronto' && 'wn'), last = (t: TaskStatus) => t.last && date(t.last.occurred_at);
+  const every = ({ task, unit }: TaskStatus) => [task.every_hours && `cada ${meter(Number(task.every_hours), unit)}`, task.every_days && `cada ${plural(task.every_days, 'día')}`].filter(Boolean).join(' o ');
+  const wide = (w: string) => (phone ? undefined : w), close = (t: TaskStatus) => <Button kind="soft" aria-label={`Hecho: ${t.task.title}`} onClick={() => finish({ task: t.task })}>Hecho</Button>;
+  const cols: Col<TaskStatus>[] = [
+    { head: 'Toca', kind: 'date', w: wide('108px'), tone, cell: (t) => { const x = dueWide(t, view.now), [when, note] = phone ? dueCell(t, view.now) : [x.when, x.note]; return <>{when}{note && <small>{note}</small>}</>; } },
+    ...(own ? [] : [{ head: 'Máquina', w: '25%', from: TABLET, cell: (t: TaskStatus) => <a href={`#/maquinas/${t.task.machine_id}`} className="to"><Which m={of(t)} /></a> }]),
+    { head: 'Mantenimiento', kind: 'main', cell: (t) => <><button type="button" className="open">{t.task.title}</button>{phone && <>{!own && <span className="sub"><Which m={of(t)} /></span>}
+      {t.hoursLeft != null && t.hoursLeft > 0 && <small className={tone(t) || undefined}>{t.hoursLeft === 1 ? 'Falta' : 'Faltan'} {meter(t.hoursLeft, t.unit)}</small>}{last(t) && <small>Último: {last(t)}</small>}</>}{room >= WIDE && every(t) && <small>{every(t)}</small>}{room === NARROW && close(t)}</> },
+    { head: 'Falta', w: '100px', from: TABLET, cell: (t) => { const x = dueWide(t, view.now); return <><span className={tone(t) || undefined}>{x.left}</span>{x.also && <small>{x.also}</small>}</>; } },
+    { head: 'Último', kind: 'date', w: '96px', from: TABLET, cell: (t) => last(t) || '–' },
+    { head: 'Cerrar', kind: 'act', w: wide('92px'), from: PHONE, cell: close },
+  ];
+  return <Grid label={label} cols={cols} groups={all(list)} id={(t) => t.task.id} onOpen={onOpen} most={most} />;
 }
 
 export function TodoScreen() {
-  const { view } = useApp();
+  const { view } = useApp(), open = (t: TaskStatus) => go(`maquinas/${t.task.machine_id}`);
   const failures = view.issues.filter((e) => e.type === 'falla' && !e.doubt && e.machine_id), chores = view.issues.filter((e) => e.type === 'pend' && !e.doubt && e.machine_id);
-  const due = view.tasks.filter((t) => t.state !== 'al-dia'), next = view.tasks.filter((t) => t.state === 'al-dia').slice(0, 5);
+  const due = view.tasks.filter((t) => t.state !== 'al-dia'), next = view.tasks.filter((t) => t.state === 'al-dia');
   const nothing = !failures.length && !chores.length && !due.length && !view.incomplete.length;
   return (
     <>
-      <header className="head"><h1>Para atender</h1></header>
+      <header className="head"><h1>Para atender</h1><small className="mu">Al {date(view.now)}</small></header>
       {nothing && <Empty icon="check" title={view.events.some((e) => e.type !== 'registro') ? 'No hay nada abierto' : 'Todavía no hay nada anotado'}>
-        <p>Las fallas que anotes aparecen acá hasta que alguien las resuelva, junto con los services que vencen.</p>
+        <p>Las fallas que anotes aparecen acá hasta que se arreglen, junto con los services que vencen.</p>
         {!view.tasks.length && view.machines.length > 0 && <p>Para que te avise de los services, abrí una máquina y tocá «Programar».</p>}
       </Empty>}
       {view.incomplete.length > 0 && <Section title="Falta completar" count={view.incomplete.length}>{view.incomplete.map((e) => <div key={e.id} className="card"><EventBlock e={e} /></div>)}</Section>}
-      {failures.length > 0 && <Section title="Fallas abiertas" count={failures.length}>{failures.map((e) => <IssueCard key={e.id} e={e} />)}</Section>}
-      {due.length > 0 && <Section title="Mantenimiento" count={due.length}>{due.map((t) => <TaskCard key={t.task.id} t={t} />)}</Section>}
-      {chores.length > 0 && <Section title="Pendientes" count={chores.length}>{chores.map((e) => <IssueCard key={e.id} e={e} />)}</Section>}
-      {next.length > 0 && <Section title="Más adelante">{next.map((t) => <TaskCard key={t.task.id} t={t} />)}</Section>}
+      {failures.length > 0 && <Section title="Fallas sin arreglar" count={failures.length}><IssueTable list={failures} label="Fallas sin arreglar" /></Section>}
+      {due.length > 0 && <Section title="Mantenimiento que toca" count={due.length}><TaskTable list={due} label="Mantenimiento que toca" onOpen={open} /></Section>}
+      {chores.length > 0 && <Section title="Pendientes" count={chores.length}><IssueTable list={chores} label="Pendientes" /></Section>}
+      {next.length > 0 && <Section title="Más adelante" count={next.length}><TaskTable list={next} label="Más adelante" onOpen={open} /></Section>}
     </>
   );
 }

@@ -23,6 +23,8 @@ const UNITS: Record<string, number> = {
 for (const [w, n] of [['dos', 2], ['tres', 3], ['cuatro', 4], ['seis', 6], ['ocho', 8]] as const) {
   UNITS[`${w}cientos`] = UNITS[`${w}cientas`] = n * 100;
 }
+/** «21» → 21, «tres» → 3, «primero» → 1 */
+export const smallNumber = (w: string): number => (/^\d/.test(w) ? Number(w) : w === 'primero' ? 1 : UNITS[w] ?? NaN);
 const NUMBER_WORD = `(?:${Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|')}|mil)`;
 const UNIT_WORD = '(?:horas?|hrs?|hs?|kms?|kilometros?|litros?|lts?|pesos|dolares|lucas|millon(?:es)?|gas ?oil)';
 const SPOKEN = new RegExp(`\\b${NUMBER_WORD}(?:\\s+(?:y\\s+)?${NUMBER_WORD})*\\b(?=(\\s+(?:de\\s+)?${UNIT_WORD}\\b)?)`, 'g');

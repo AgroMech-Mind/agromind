@@ -1,8 +1,7 @@
 /** Más: el campo, la app en el teléfono y lo que quedó sin enviar. */
 import { useState } from 'react';
 import type { Op } from '../../data/store';
-import { download, historyCsv } from '../../lib/csv';
-import { dateKey } from '../../lib/derive';
+import { download, fileName, historyCsv } from '../../lib/csv';
 import { machineName, plural } from '../../lib/format';
 import { useApp } from '../context';
 import { useInstall } from '../install';
@@ -17,7 +16,6 @@ export function MoreScreen() {
   const app = useApp(), { profile, view, store, sync } = app, install = useInstall(), theme = useTheme();
   const [sheet, setSheet] = useState<'nombre' | 'salir' | 'instalar' | 'whatsapp' | null>(null);
   const outbox = view.data.outbox.filter((o) => o.kind !== 'interpret'), failed = outbox.filter((o) => o.failed), waiting = outbox.length - failed.length;
-  const file = `mechagro-${dateKey(view.now)}.csv`;
   return (
     <>
       <header className="head"><h1>Más</h1></header>
@@ -27,7 +25,7 @@ export function MoreScreen() {
       <Section title="Tu campo">
         <div className="card menu">
           <button type="button" onClick={() => setSheet('nombre')}><Icon name="edit" /><span><b>{profile.org.name}</b><small>{plural(view.machines.length, 'máquina')} · Tocá para cambiar el nombre</small></span></button>
-          <button type="button" onClick={() => download(file, historyCsv(view))}><Icon name="download" /><span><b>Bajar todo el historial</b><small>Una planilla para Excel o para tu contador</small></span></button>
+          <button type="button" onClick={() => download(fileName(profile.org.name, '', view.now), historyCsv(view))}><Icon name="download" /><span><b>Bajar todo el historial</b><small>Una planilla para Excel o para tu contador</small></span></button>
         </div>
       </Section>
       <Section title="Más rápido todavía">

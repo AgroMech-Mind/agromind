@@ -1,4 +1,4 @@
-import { ago, machineDetail, machineName, meter } from '../lib/format';
+import { ago, date, machineDetail, machineName, meter } from '../lib/format';
 import { unitOf } from '../lib/meter';
 import { SEVERITY, type LogEvent } from '../lib/types';
 import type { App } from './context';
@@ -10,7 +10,7 @@ export function issueText(app: Pick<App, 'view' | 'profile'>, e: LogEvent): stri
   const entry = e.entry_id ? app.view.data.entries.get(e.entry_id) : undefined;
   return [
     m && `*${machineName(m)}*${machineDetail(m) ? ` (${machineDetail(m)})` : ''}${h ? `, ${meter(h, unitOf(m)).replace('\u00a0', ' ')}` : ''}`,
-    `${e.title}${e.type === 'falla' && e.severity != null ? `. Gravedad ${SEVERITY[e.severity]!.toLowerCase()}` : ''}, desde ${ago(e.occurred_at)}.`.replace('desde hace', 'hace'),
+    `${e.title}${e.type === 'falla' && e.severity != null ? `. Gravedad ${SEVERITY[e.severity]!.toLowerCase()}` : ''}, desde el ${date(e.occurred_at)} (${ago(e.occurred_at)}).`,
     entry?.text && entry.text !== e.title && !entry.text.startsWith(e.title) ? `«${entry.text}»` : '',
     app.profile.org.name,
   ].filter(Boolean).join('\n');
