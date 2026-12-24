@@ -24,6 +24,8 @@
 </head>
 <body>
 <svg width="0" height="0" class="sprite" aria-hidden="true">
+  <!-- El logo de icono.svg, sin el fondo: acá ya va sobre oscuro. -->
+  <symbol id="logo" viewBox="4 7 56 48"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5"><path d="M51.31 20.12A24.5 24.5 0 0 1 54.55 44.77" stroke="#5F7FA6"/><path d="M9.45 44.77A24.5 24.5 0 0 1 51.31 20.12" stroke="#F28C0C"/><path d="M16.6 50.8 22.2 25.9H25L32 37.4 39 25.9H41.8L47.4 50.8" stroke="#F4F6F8" stroke-width="6.2"/></g></symbol>
   <symbol id="i-falla" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4M12 17v.01"/></symbol>
   <symbol id="i-mant" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L3.5 17.2a2.1 2.1 0 0 0 3 3l5.8-5.7a4 4 0 0 0 5-5.3l-2.6 2.6-2.5-.6-.6-2.5z"/></symbol>
   <symbol id="i-comb" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M7 7h4v4H7z"/><path d="M14 11h2a2 2 0 0 1 2 2v3.5a1.5 1.5 0 0 0 3 0V9l-3.5-3.5"/></symbol>
@@ -34,7 +36,7 @@
 </svg>
 
 <header class="night">
-  <a class="marca" href="./"><img src="./icono.svg" width="34" height="34" alt="">Mechagro</a>
+  <a class="marca" href="./"><svg width="37" height="32" aria-hidden="true"><use href="#logo"/></svg>Mechagro</a>
   <nav aria-label="Principal"><a href="#como">Cómo se anota</a><a href="#sirve">Para qué sirve</a><a href="#preguntas">Preguntas</a></nav>
   <a class="b claro" href="./app/" data-app>Entrar</a>
 </header>
@@ -161,7 +163,7 @@
 
 </main>
 
-<footer class="night"><a class="marca" href="./"><img src="./icono.svg" width="28" height="28" alt="">Mechagro</a><p>El historial de tu maquinaria, sin formularios.</p><p><a href="./app/" data-app>Entrar</a><a href="./app/#/crear">Crear cuenta</a></p></footer>
+<footer class="night"><a class="marca" href="./"><svg width="32" height="27" aria-hidden="true"><use href="#logo"/></svg>Mechagro</a><p>El historial de tu maquinaria, sin formularios.</p><p><a href="./app/" data-app>Entrar</a><a href="./app/#/crear">Crear cuenta</a></p></footer>
 <script type="module" src="./site/main.ts"></script>
 </body>
 </html>

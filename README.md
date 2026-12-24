@@ -40,7 +40,7 @@ Los colores están en un solo lugar, `src/styles/base.css`, con un juego para el
 | Rojo | Las fallas |
 | Azul acero | Lo que no pide atención: enlaces, íconos y gráficos |
 
-El logo es `src/public/icono.svg`. Si cambia, `node scripts/iconos.mjs` rehace los íconos, y el dibujo se copia también a `Mark`, en `src/app/parts/icons.tsx`. `npm test` controla que todo se lea y que la marca sea la misma en todos lados.
+El logo, una M adentro del reloj de horas de una máquina, es `src/public/icono.svg`. Si cambia, `node scripts/iconos.mjs` rehace los íconos, y el dibujo se copia también a `Mark`, en `src/app/parts/icons.tsx`, y al símbolo `logo` de `src/index.html`. `npm test` controla que todo se lea y que la marca sea la misma en todos lados.
 
 ## Trabajar en el código
 

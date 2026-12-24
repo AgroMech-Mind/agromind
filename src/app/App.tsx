@@ -37,7 +37,7 @@ function Door({ s }: { s: Exclude<ReturnType<typeof session.current>, { step: 'l
 }
 
 /** Al abrir, sobre pizarra: es el mismo dibujo que trae index.html, para que no haya un fogonazo blanco. */
-const Splash = ({ children, opening = !children }: { children?: ReactNode; opening?: boolean }) => <main className={opening ? 'door night' : 'door'}><div className="door-in center">{children ?? <span className="beat"><Mark size={72} /></span>}<span className="sr" role="status">{children ? '' : 'Abriendo Mechagro'}</span></div></main>;
+const Splash = ({ children, opening = !children }: { children?: ReactNode; opening?: boolean }) => <main className={opening ? 'door night' : 'door'}><div className="door-in center">{children ?? <span className="beat"><Mark size={96} /></span>}<span className="sr" role="status">{children ? '' : 'Abriendo Mechagro'}</span></div></main>;
 
 const NAV: [Tab, string, IconName][] = [['', 'Registrar', 'mic'], ['atender', 'Atender', 'list'], ['maquinas', 'Máquinas', 'tractor'], ['numeros', 'Números', 'chart'], ['mas', 'Más', 'more']];
 
@@ -98,7 +98,7 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
   if (!data.machines.size && !data.synced) {
     return <Splash opening={status !== 'sin-senal' && status !== 'sin-sesion'}>{status === 'sin-senal' ? <Empty icon="offline" title="No hay conexión"><p>Falta traer tus datos a este teléfono. Es solo la primera vez.</p><Button onClick={() => void sync.run()}>Probar de nuevo</Button></Empty>
       : status === 'sin-sesion' ? <Empty icon="offline" title="Hay que volver a entrar"><Button onClick={askSignIn}>Entrar</Button></Empty>
-      : <><span className="beat"><Mark size={72} /></span><p className="mu" role="status">Trayendo tus datos…</p></>}</Splash>;
+      : <><span className="beat"><Mark size={96} /></span><p className="mu" role="status">Trayendo tus datos…</p></>}</Splash>;
   }
   if (!data.machines.size && !data.events.size && !later) return <AppContext value={api}><FleetScreen onDone={() => { setLater(true); go(''); }} /><Toasts list={toasts} /></AppContext>;
 
@@ -106,14 +106,14 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
     <AppContext value={api}>
       <div className="app">
         <nav className="nav night" aria-label="Secciones">
-          <span className="nav-brand"><Mark /><span><b>Mechagro</b><small>{profile.org.name}</small></span></span>
+          <span className="nav-brand"><Mark size={36} /><span><b>Mechagro</b><small>{profile.org.name}</small></span></span>
           {NAV.map(([tab, label, icon]) => (
             <a key={tab} href={`#/${tab}`} aria-current={route.tab === tab ? 'page' : undefined}>
               <span className="nav-i"><Icon name={icon} />{tab === 'atender' && todo > 0 && <i>{todo > 99 ? '99+' : todo}</i>}</span>{label}
               {tab === 'atender' && todo > 0 && <span className="sr">, {plural(todo, 'cosa')}</span>}
             </a>))}
         </nav>
-        <header className="top night"><span className="top-b"><Mark size={26} /><b>{profile.org.name}</b></span><Status status={status} view={data.outbox.filter((o) => o.kind !== 'interpret' && !o.failed).length} failed={data.outbox.filter((o) => o.failed).length} onRetry={() => void sync.run()} /></header>
+        <header className="top night"><span className="top-b"><Mark size={30} /><b>{profile.org.name}</b></span><Status status={status} view={data.outbox.filter((o) => o.kind !== 'interpret' && !o.failed).length} failed={data.outbox.filter((o) => o.failed).length} onRetry={() => void sync.run()} /></header>
         <main className="page">
           {/* Registrar queda siempre montada: al ir y volver no se pierde lo que se estaba cargando. */}
           <Safe><LogScreen hidden={route.tab !== ''} /></Safe>

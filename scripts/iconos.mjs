@@ -12,6 +12,6 @@ async function draw(name, size, body, scale = 1) {
 }
 await draw('icono-192.png', 192, svg);
 await draw('icono-512.png', 512, svg);
-await draw('icono-180.png', 180, square, 0.92); // iPhone redondea solo
-await draw('icono-maskable-512.png', 512, square, 0.74); // Android puede recortar en círculo
+await draw('icono-180.png', 180, square, 0.96); // iPhone redondea solo
+await draw('icono-maskable-512.png', 512, square, 0.88); // Android puede recortar en círculo
 await browser.close();

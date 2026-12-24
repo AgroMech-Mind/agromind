@@ -42,11 +42,11 @@ describe('los colores', () => {
 });
 
 describe('la marca', () => {
-  const svg = file('src/public/icono.svg'), mark = file('src/app/parts/icons.tsx');
-  it('es el mismo dibujo en el ícono y en la app', () => {
+  const svg = file('src/public/icono.svg'), mark = file('src/app/parts/icons.tsx'), page = file('src/index.html');
+  it('es el mismo dibujo en el ícono, en la app y en la página', () => {
     const shapes = [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]!);
     expect(shapes).toHaveLength(3);
-    for (const d of shapes) expect(mark).toContain(`d="${d}"`);
+    for (const source of [mark, page]) for (const d of shapes) expect(source).toContain(`d="${d}"`);
   });
   it('usa la pizarra y el ámbar de la paleta', () => {
     for (const source of [svg, mark]) { expect(source).toContain(day['deep']); expect(source).toContain(day['ac']); }
