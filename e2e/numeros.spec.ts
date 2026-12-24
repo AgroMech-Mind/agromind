@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { alDia, anotar, entrar, hace, ir } from './ayuda.ts';
+import { alDia, ancho, anotar, entrar, hace, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('los números coinciden con la base, también lo que no tiene máquina, y la planilla sale completa', async ({ page }) => {
@@ -73,9 +73,8 @@ test('los números entran enteros en cualquier pantalla, sin nada colgado ni enc
   await camioneta(c);
   await entrar(page, c.email);
   await ir(page, 'Números');
-  for (const width of [320, 360, 390, 768, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(page.getByRole('table').last()).toBeVisible();
+  for (const width of [320, 360, 390, 720, 768, 1000, 1280]) {
+    await ancho(page, width);
     expect(await page.evaluate(() => {
       const cajas = (q: string) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()), renglones = (q: string) => new Set(cajas(q).map((r) => Math.round(r.top))).size;
       const letras = (q: string) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).visibility === 'visible').map((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); });

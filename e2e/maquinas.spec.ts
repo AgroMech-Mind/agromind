@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, entrar, hace, hoja, ir, mirar, renglon } from './ayuda.ts';
+import { alDia, ancho, anotar, entrar, hace, hoja, ir, mirar, renglon } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('cada tipo de máquina tiene su propio dibujo, y entra entero', async ({ page }) => {
@@ -112,10 +112,12 @@ test('las planillas entran enteras en cualquier pantalla: nada se corre ni se co
       encimadas: [...document.querySelectorAll('.pl td, .pl th')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent),
     };
   });
+  const pantallas = [['maquinas', 'Máquinas'], [`maquinas/${c.rojo.id}`, 'El Rojo'], [`maquinas/${c.cosechadora.id}`, 'New Holland CR 7.90'], ['atender', 'Para atender'], ['registrar', 'Registrar'], ['numeros', 'Números']] as const;
   for (const width of [320, 360, 390, 720, 960, 1000, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const ruta of ['maquinas', `maquinas/${c.rojo.id}`, `maquinas/${c.cosechadora.id}`, 'atender', 'registrar', 'numeros']) {
+    await ancho(page, width);
+    for (const [ruta, titulo] of pantallas) {
       await page.goto(`/app/#/${ruta}`);
+      await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible();
       await expect(page.getByRole('table').last()).toBeVisible();
       const vistas = page.getByRole('group', { name: 'Qué ver' }).getByRole('button'), cuantas = ruta.includes('/') ? await vistas.count() : 0;
       if (ruta.includes('/')) expect(cuantas).toBeGreaterThan(3);

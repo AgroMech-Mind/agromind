@@ -60,7 +60,17 @@ export async function vencer(page: Page) {
 export const alDia = (page: Page) => expect(page.getByRole('status').filter({ hasText: 'Al día' })).toBeVisible();
 /** La app instalada: con el service worker al mando, abre sin señal. */
 export const instalada = (page: Page) => page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-export const ir = (page: Page, seccion: string) => page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: seccion }).click();
+/** Va a otra pantalla y espera a que esté dibujada: si no, lo que siga puede estar mirando la anterior. */
+export async function ir(page: Page, seccion: string) {
+  const enlace = page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: seccion });
+  await enlace.click();
+  await expect(enlace).toHaveAttribute('aria-current', 'page');
+}
+/** Cambia el ancho de la pantalla y espera a que se acomode. */
+export async function ancho(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.evaluate(() => new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(listo))));
+}
 /** Las hojas de cada máquina, como las de un libro de Excel. */
 export const hoja = (page: Page, maquina: string | RegExp) => page.getByRole('navigation', { name: 'Hojas' }).getByRole('link', { name: maquina });
 /** El renglón de una planilla que dice eso. */
