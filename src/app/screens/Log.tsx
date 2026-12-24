@@ -7,7 +7,7 @@ import { useApp } from '../context';
 import { EntryCard, EventBlock, Timeline } from '../parts/event';
 import { MoneyInput, useCurrency } from '../parts/editor';
 import { Icon } from '../parts/icons';
-import { Button, Chip, Field, NumberInput, Section, Sheet, TypeIcon, typeText } from '../parts/kit';
+import { Button, Chip, Field, NumberInput, Section, Sheet, TypeIcon, typeText, useOnce } from '../parts/kit';
 import { shrink, useObjectUrl } from '../photos';
 import { go, swap, useRoute } from '../router';
 import { DRAFT } from '../session';
@@ -31,7 +31,7 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
   const [hint, setHint] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[]>([]);
   const [asking, setAsking] = useState<{ kind: 'liters' | 'hours'; machine: Machine } | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null), ear = useRef<Listening | null>(null), top = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null), ear = useRef<Listening | null>(null), top = useRef<HTMLDivElement>(null), saving = useRef(false), once = useOnce();
   const machine = view.machines.some((m) => m.id === picked) ? picked : null;
   const voice = canListen();
 
@@ -40,12 +40,16 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
   async function submit(said = text, from = source, extra = photos) {
     const t = said.trim();
     if (!t && !extra.length) { box.current?.focus(); return; }
+    if (saving.current) { setText(t); return; } // todavía se guarda lo anterior: esto espera en el cuadro
     const c = capture(view, org, { text: t, source: extra.length && !t ? 'foto' : from, machine, photos: extra });
+    saving.current = true;
     const ok = await save(app.ai && !c.clear ? [...c.changes, { kind: 'interpret', entry: c.entry.id }] : c.changes);
+    saving.current = false;
     if (!ok) { setText(t); return; }
     navigator.vibrate?.(40);
     done(c.entry.id);
-    setText(''); setPhotos([]); setSource('texto');
+    // Lo que se haya agregado mientras se guardaba queda para el próximo.
+    setText((now) => (now.trim() === text.trim() ? '' : now)); setPhotos((now) => now.filter((p) => !extra.includes(p))); setSource('texto');
   }
   function done(entry: string) {
     setSaved((l) => [entry, ...l].slice(0, 4));
@@ -98,10 +102,10 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
   const pending = view.incomplete.filter((e) => !saved.includes(e.entry_id ?? ''));
   const recent = view.events.filter((e) => e.type !== 'registro' && !saved.includes(e.entry_id ?? '')).slice(0, 15);
 
-  async function shortcut(s: Shortcut, m: Machine) {
+  const shortcut = (s: Shortcut, m: Machine) => once(async () => {
     const t = tap(view, org, { type: s.type, title: s.title, machine_id: m.id, ...(s.severity != null ? { severity: s.severity } : {}), ...(s.task ? { task_id: s.task.id } : {}) });
     if (await save(t.changes)) { navigator.vibrate?.(40); done(t.entry.id); }
-  }
+  });
 
   return (
     <div hidden={hidden} ref={top} className="log">
@@ -173,14 +177,14 @@ function Examples({ onPick }: { onPick: (t: string) => void }) {
 
 /** Litros u horas: un número grande y listo. */
 function AmountSheet({ kind, machine, onClose, onSaved }: { kind: 'liters' | 'hours'; machine: Machine; onClose: () => void; onSaved: (entry: string) => void }) {
-  const { view, profile, save } = useApp(), usual = useCurrency();
+  const { view, profile, save } = useApp(), usual = useCurrency(), once = useOnce();
   const [n, setN] = useState<number | null>(null), [cost, setCost] = useState<number | null>(null), [currency, setCurrency] = useState(usual);
   const now = view.hours.get(machine.id) ?? 0;
   const last = [...new Set((view.byMachine.get(machine.id) ?? []).flatMap((e) => (e.type === 'comb' && e.liters ? [Number(e.liters)] : [])))].slice(0, 3);
-  async function done(x: { liters?: number; reading?: number; worked?: number }) {
+  const done = (x: { liters?: number; reading?: number; worked?: number }) => once(async () => {
     const t = tap(view, profile.org.id, { type: kind === 'liters' ? 'comb' : 'horas', machine_id: machine.id, title: kind === 'liters' ? 'Carga de gasoil' : x.worked ? 'Horas trabajadas' : 'Lectura de horas', ...x, ...(cost ? { cost, currency } : {}) });
     if (await save(t.changes)) { onClose(); onSaved(t.entry.id); }
-  }
+  });
   return (
     <Sheet title={kind === 'liters' ? `Gasoil: ${machineName(machine)}` : `Horas: ${machineName(machine)}`} onClose={onClose}
       footer={<Button disabled={!n} onClick={() => n && void done(kind === 'liters' ? { liters: n } : { reading: n })}>Guardar</Button>}>

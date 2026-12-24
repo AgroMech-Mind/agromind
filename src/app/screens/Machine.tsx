@@ -9,7 +9,7 @@ import { TYPE_LABEL, WITHOUT_METER, type EventType, type Machine, type Task } fr
 import { useApp } from '../context';
 import { Timeline } from '../parts/event';
 import { Icon } from '../parts/icons';
-import { Badge, Button, Chip, Empty, Field, NumberInput, Section, Sheet } from '../parts/kit';
+import { Badge, Button, Chip, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
 import { go } from '../router';
 import { MachineFields, STATE } from './Machines';
 import { IssueCard, TaskCard } from './Todo';
@@ -68,14 +68,14 @@ export function MachineScreen({ id }: { id: string }) {
 }
 
 function HoursSheet({ m, onClose }: { m: Machine; onClose: () => void }) {
-  const { view, profile, save, toast } = useApp(), h = view.hours.get(m.id) ?? 0, [n, setN] = useState<number | null>(null);
-  async function done() {
+  const { view, profile, save, toast } = useApp(), once = useOnce(), h = view.hours.get(m.id) ?? 0, [n, setN] = useState<number | null>(null);
+  const done = () => once(async () => {
     if (n == null) return;
     // La persona está mirando la máquina y corrige el número: se le cree aunque sea menor.
     const t = tap(view, profile.org.id, { type: 'horas', title: 'Lectura de horas', machine_id: m.id, reading: n });
     t.event.reading_ok = true;
     if (await save(t.changes)) { onClose(); toast({ text: `${machineName(m)}: ${hours(n)}` }); }
-  }
+  });
   return <Sheet title="Horas" onClose={onClose} footer={<Button disabled={n == null} onClick={() => void done()}>Guardar</Button>}>
     <Field label="¿Qué marca el horómetro?" hint={h ? `Ahora figura con ${hours(h)}` : undefined}>{(id) => <NumberInput id={id} className="huge" autoFocus unit="h" value={n} onChange={setN} />}</Field>
   </Sheet>;
@@ -109,12 +109,12 @@ const IDEAS: Record<string, [string, number | null, number | null][]> = {
 
 /** Programar un mantenimiento, por horas, por fecha o lo que pase primero. */
 function PlanSheet({ m, task, status, onClose }: { m: Machine; task: Task | null; status: TaskStatus | undefined; onClose: () => void }) {
-  const { view, save, toast } = useApp(), h = view.hours.get(m.id) ?? 0, byHours = !WITHOUT_METER.has(m.category);
+  const { view, save, toast } = useApp(), once = useOnce(), h = view.hours.get(m.id) ?? 0, byHours = !WITHOUT_METER.has(m.category);
   const [title, setTitle] = useState(task?.title ?? ''), [everyHours, setEveryHours] = useState(task?.every_hours ?? null), [everyDays, setEveryDays] = useState(task?.every_days ?? null);
   const [lastHours, setLastHours] = useState<number | null>(null), [nextHours, setNextHours] = useState(status?.dueHours ?? null), [nextDate, setNextDate] = useState(status?.dueDate ?? '');
   const canSave = title.trim() !== '' && (everyHours || everyDays || nextHours || nextDate);
 
-  async function done() {
+  const done = () => once(async () => {
     if (!canSave) return;
     let changes: Change[];
     if (task) {
@@ -138,7 +138,7 @@ function PlanSheet({ m, task, status, onClose }: { m: Machine; task: Task | null
       changes = [{ kind: 'insert', table: 'tasks', row }];
     }
     if (await save(changes)) { onClose(); if (!task) toast({ text: 'Programado. Te aviso en «Atender».' }); }
-  }
+  });
   async function remove() {
     if (!task || !await save([{ kind: 'update', table: 'tasks', id: task.id, patch: { voided_at: new Date().toISOString() } }])) return;
     onClose();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, entrar, ir } from './ayuda.ts';
+import { alDia, anotar, caja, dobleToque, entrar, guardar, ir, mirar, trabar } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 let c: Awaited<ReturnType<typeof campo>>;
@@ -23,6 +23,7 @@ test('deshacer y recuperar', async ({ page }) => {
   await expect(page.getByText('Registro anulado')).toBeVisible();
   await alDia(page);
   expect(await guardados()).toHaveLength(0);
+  await mirar(page);
   await page.getByRole('button', { name: 'Recuperar' }).click();
   await alDia(page);
   await expect.poll(async () => (await guardados()).length).toBe(1);
@@ -88,6 +89,38 @@ test('lo que se estaba escribiendo no se pierde al cambiar de pantalla ni al cer
   await expect(page.getByLabel('Contá qué pasó')).toHaveValue('El 6155 hace un ruido');
   await page.reload();
   await expect(page.getByLabel('Contá qué pasó')).toHaveValue('El 6155 hace un ruido');
+});
+
+test('un doble toque en «Guardar» anota una sola vez y no prende el micrófono', async ({ page }) => {
+  await page.evaluate(() => { const w = window as unknown as { webkitSpeechRecognition: { prototype: { start(): void } }; escuchó: number }; w.escuchó = 0; w.webkitSpeechRecognition.prototype.start = () => { w.escuchó++; }; });
+  for (const [i, pausa] of [0, 120, 300].entries()) {
+    await caja(page).fill(`El Rojo pierde aceite ${'otra vez '.repeat(i)}`);
+    await dobleToque(page, guardar(page), { pausa, alto: 0.2 }); // ahí arriba, al guardar, queda «Hablar»
+    await expect(caja(page)).toHaveValue('');
+    await alDia(page);
+    expect(await guardados(), `con ${pausa} ms entre toques`).toHaveLength(i + 1);
+    expect(await page.evaluate(() => (window as unknown as { escuchó: number }).escuchó), `con ${pausa} ms entre toques`).toBe(0);
+  }
+});
+
+test('con el teléfono lento, insistir no anota dos veces, y cerrar no pierde lo escrito', async ({ page }) => {
+  const soltar = await trabar(page);
+  await caja(page).fill('El Rojo no arranca ');
+  for (let i = 0; i < 3; i++) { await guardar(page).click(); await page.waitForTimeout(450); }
+  await soltar();
+  await expect(caja(page)).toHaveValue('');
+  await alDia(page);
+  expect(await guardados()).toHaveLength(1);
+
+  await trabar(page);
+  await caja(page).fill('El 6155 pierde aceite');
+  await guardar(page).click();
+  await page.reload();
+  await expect(caja(page)).toHaveValue('El 6155 pierde aceite');
+  await guardar(page).click();
+  await expect(caja(page)).toHaveValue('');
+  await alDia(page);
+  expect(await guardados()).toHaveLength(2);
 });
 
 test('corregir y sumar el costo', async ({ page }) => {

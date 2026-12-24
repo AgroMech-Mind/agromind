@@ -6,13 +6,13 @@ import type { LogEvent } from '../../lib/types';
 import { useApp } from '../context';
 import { EventBlock } from '../parts/event';
 import { Icon } from '../parts/icons';
-import { Badge, Button, Empty, Section, TypeIcon, typeText, typeTone } from '../parts/kit';
+import { Badge, Button, Empty, Section, TypeIcon, typeText, typeTone, useOnce } from '../parts/kit';
 import { go } from '../router';
 
 /** Cierra algo y deja a mano agregar el costo o deshacer. */
 export function useResolve(): (target: Parameters<typeof resolve>[2], text: string) => Promise<void> {
-  const app = useApp();
-  return async (target, text) => {
+  const app = useApp(), once = useOnce();
+  return (target, text) => once(async () => {
     const r = resolve(app.view, app.profile.org.id, target);
     if (!r || !await app.save(r.changes)) return;
     navigator.vibrate?.(40);
@@ -20,7 +20,7 @@ export function useResolve(): (target: Parameters<typeof resolve>[2], text: stri
       { label: 'Agregar costo', run: () => app.edit(app.store.snapshot().events.get(r.event.id) ?? r.event, 'cost') },
       { label: 'Deshacer', run: () => void app.save(voidEvent(app.store.snapshot(), r.event)) },
     ] });
-  };
+  });
 }
 
 export function dueText(t: TaskStatus, now: Date): string {

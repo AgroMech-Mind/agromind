@@ -8,7 +8,17 @@ export function Button({ kind = 'main', icon, className = '', children, ...rest 
   return <button type="button" {...rest} className={`btn ${kind} ${className}`}>{icon && <Icon name={icon} />}{children}</button>;
 }
 
-/** Botón que cumple una sola vez mientras la acción está en curso. */
+/** Mientras la acción está en curso, repetirla no hace nada: con el teléfono lento, insistir no anota dos veces. */
+export function useOnce(): (action: () => Promise<unknown>) => Promise<void> {
+  const busy = useRef(false);
+  return async (action) => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await action(); } finally { busy.current = false; }
+  };
+}
+
+/** Botón que se apaga mientras la acción está en curso. */
 export function AsyncButton({ run, children, disabled, ...rest }: Omit<ComponentProps<typeof Button>, 'onClick'> & { run: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   return <Button {...rest} disabled={disabled || busy} aria-busy={busy} onClick={() => { setBusy(true); void run().finally(() => setBusy(false)); }}>{children}</Button>;
@@ -46,7 +56,7 @@ export function NumberInput({ value, onChange, unit, ...rest }: Omit<ComponentPr
 
 /** Ventana que sube desde abajo en el teléfono y va al centro en pantallas grandes. */
 export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null), id = useId();
+  const ref = useRef<HTMLDialogElement>(null), id = useId(), outside = useRef(false);
   useEffect(() => {
     const d = ref.current!;
     if (!d.open) d.showModal();
@@ -55,7 +65,9 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
   }, []);
   return (
     <dialog ref={ref} className="sheet" aria-labelledby={id} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
+      // Se cierra tocando afuera, salvo que el toque haya empezado adentro, como al seleccionar un texto.
+      onMouseDown={(e) => { outside.current = e.target === ref.current; }}
+      onClick={(e) => { if (outside.current && e.target === ref.current) onClose(); }}>
       <div className="sheet-in">
         <header><h2 id={id}>{title}</h2><button type="button" className="icon" aria-label="Cerrar" onClick={onClose}><Icon name="close" /></button></header>
         <div className="sheet-body">{children}</div>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { alDia, anotar, entrar, ir } from './ayuda.ts';
+import { alDia, anotar, dobleToque, entrar, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 test('una falla se resuelve con un toque y se le suma el costo', async ({ page }) => {
@@ -14,6 +14,23 @@ test('una falla se resuelve con un toque y se le suma el costo', async ({ page }
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click();
   await alDia(page);
   await expect.poll(async () => (await c.db.from('events').select('type,cost,resolves_id').eq('type', 'mant')).data).toMatchObject([{ cost: 45000, resolves_id: expect.any(String) }]);
+});
+
+test('un doble toque resuelve una sola falla, aunque la siguiente suba a ese lugar', async ({ page }) => {
+  const c = await campo('La Paz', { historia: false });
+  await entrar(page, c.email);
+  await anotar(page, 'El Rojo no arranca');
+  await anotar(page, 'El 6155 pierde aceite');
+  await ir(page, 'Atender');
+  const resuelta = page.getByRole('button', { name: 'Resuelta' });
+  await expect(resuelta).toHaveCount(2);
+  await dobleToque(page, resuelta.first());
+  await expect(resuelta).toHaveCount(1);
+  await alDia(page);
+  expect((await c.db.from('events').select('resolves_id').not('resolves_id', 'is', null)).data).toHaveLength(1);
+  // Con calma, la otra se resuelve igual que siempre.
+  await resuelta.click();
+  await expect(page.getByText('No hay nada abierto')).toBeVisible();
 });
 
 test('contar el arreglo cierra la falla sola', async ({ page }) => {

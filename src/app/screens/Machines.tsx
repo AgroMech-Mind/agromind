@@ -7,7 +7,7 @@ import { plain } from '../../lib/text';
 import { CATEGORIES, WITHOUT_METER, type Machine } from '../../lib/types';
 import { useApp } from '../context';
 import { Icon } from '../parts/icons';
-import { Badge, Button, Empty, Field, NumberInput, Section, Sheet } from '../parts/kit';
+import { Badge, Button, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
 import { go, swap, useRoute } from '../router';
 import { BRAND_NAMES } from '../../lib/fleet';
 
@@ -59,16 +59,16 @@ export function FleetPreview({ list }: { list: NewMachine[] }) {
 export const FLEET_EXAMPLE = 'John Deere 6155M 2019, 4820 horas\nCosechadora New Holland CR 7.90, 3100 horas\nTolva Cestari';
 
 function AddSheet({ onClose }: { onClose: () => void }) {
-  const { profile, save, toast } = useApp(), [text, setText] = useState(''), [form, setForm] = useState(false);
+  const { profile, save, toast } = useApp(), once = useOnce(), [text, setText] = useState(''), [form, setForm] = useState(false);
   const list = useMemo(() => readFleet(text), [text]);
   const [one, setOne] = useState<NewMachine>({ category: 'Tractor', brand: '', model: '', year: null, internal_code: null, nickname: null, base_hours: 0 });
-  async function add(l: NewMachine[]) {
+  const add = (l: NewMachine[]) => once(async () => {
     const changes = machineChanges(profile.org.id, l);
     if (!await save(changes)) return;
     toast({ text: l.length === 1 ? 'Máquina agregada' : `${l.length} máquinas agregadas` });
     const only = changes.length === 1 && changes[0]!.kind === 'insert' ? changes[0]!.row.id : null;
     if (only) go(`maquinas/${only}`); else onClose();
-  }
+  });
   const valid = one.model.trim() || one.brand.trim() || one.nickname?.trim();
   return form ? (
     <Sheet title="Agregar una máquina" onClose={onClose} footer={<><Button kind="soft" onClick={() => setForm(false)}>Volver</Button><Button disabled={!valid} onClick={() => void add([one])}>Agregar</Button></>}>
