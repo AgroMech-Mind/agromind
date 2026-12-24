@@ -36,11 +36,11 @@ export function Icon({ name, size, className }: { name: IconName; size?: number;
   return <svg className={className ? `ico ${className}` : 'ico'} viewBox="0 0 24 24" aria-hidden="true" {...(size ? { width: size, height: size, style: { width: size, height: size } } : {})}>{PATHS[name]}</svg>;
 }
 
-/** La marca: una M adentro del reloj de horas de una máquina. Es el mismo dibujo que src/public/icono.svg. */
-export function Mark({ size = 28 }: { size?: number }) {
+/** La marca: una M adentro del reloj de horas de una máquina. Es el mismo dibujo que src/public/icono.svg. `bare`: sin el recuadro, para ponerla sobre la escena. */
+export function Mark({ size = 28, bare = false }: { size?: number; bare?: boolean }) {
   return (
-    <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#182536" />
+    <svg viewBox={bare ? '4 7 56 48' : '0 0 64 64'} width={size} height={bare ? Math.round(size * 6 / 7) : size} aria-hidden="true">
+      {!bare && <rect width="64" height="64" rx="14" fill="#182536" />}
       <g fill="none" strokeLinecap="round" strokeLinejoin="round" strokeWidth="5.5">
         <path d="M51.31 20.12A24.5 24.5 0 0 1 54.55 44.77" stroke="#5F7FA6" />
         <path d="M9.45 44.77A24.5 24.5 0 0 1 51.31 20.12" stroke="#F28C0C" />

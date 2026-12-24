@@ -15,6 +15,11 @@ test('la página lee frases de verdad y lleva a crear la cuenta @computadora', a
 
 test('un enlace de correo que cae en la página sigue a la app', async ({ page }) => {
   await page.goto('/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid');
-  await expect(page).toHaveURL(/\/app\//);
+  await expect(page).toHaveURL(/\/app\/$/);
   await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
+  // Sin decir qué pasó, parecería que la app no anda.
+  await expect(page.getByRole('status').filter({ hasText: 'venció' })).toContainText('Me olvidé la contraseña');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Entrá a tu campo' })).toBeVisible();
+  await expect(page.getByText('venció')).toBeHidden();
 });

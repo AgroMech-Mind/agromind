@@ -48,6 +48,19 @@ describe('la marca', () => {
     expect(shapes).toHaveLength(3);
     for (const source of [mark, page]) for (const d of shapes) expect(source).toContain(`d="${d}"`);
   });
+  it('la escena de la entrada es la de la portada', () => {
+    const gate = file('src/app/parts/gate.tsx'), shapes = (s: string) => [...s.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]!);
+    const tractor = shapes(page.slice(page.indexOf('<g id="tractor"'), page.indexOf('</svg>', page.indexOf('<g id="tractor"'))));
+    expect(tractor.length).toBeGreaterThan(12);
+    for (const d of tractor) expect(gate).toContain(`d="${d}"`);
+    const trees = shapes(page).find((d) => d.startsWith('M0 580q'))!;
+    expect(gate).toContain(`d="${trees}"`);
+    for (const id of ['sol', 'tierra', 'planta', 'vidrio']) {
+      const stops = (s: string) => [...s.slice(s.indexOf(`id="${id}"`)).split('Gradient>')[0]!.matchAll(/stop-?color="(#\w+)"/gi)].map((m) => m[1]);
+      expect(stops(gate), id).toEqual(stops(page));
+      expect(stops(gate).length, id).toBeGreaterThan(1);
+    }
+  });
   it('usa la pizarra y el ámbar de la paleta', () => {
     for (const source of [svg, mark]) { expect(source).toContain(day['deep']); expect(source).toContain(day['ac']); }
     expect(file('src/app/index.html')).toContain(`<meta name="theme-color" content="${day['deep']}">`);

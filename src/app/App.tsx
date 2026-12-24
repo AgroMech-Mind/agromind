@@ -5,6 +5,7 @@ import type { LogEvent } from '../lib/types';
 import { buildView } from '../lib/view';
 import { AppContext, type App as AppApi, type Toast } from './context';
 import { EventEditor } from './parts/editor';
+import { Gate } from './parts/gate';
 import { Icon, Mark, type IconName } from './parts/icons';
 import { Button, Empty } from './parts/kit';
 import { go, useRoute, type Tab } from './router';
@@ -31,13 +32,16 @@ function Door({ s }: { s: Exclude<ReturnType<typeof session.current>, { step: 'l
     case 'cargando': return <Splash />;
     case 'entrar': return <AuthScreen notice={s.notice} />;
     case 'clave-nueva': return <NewPasswordScreen />;
-    case 'sin-conexion': return <Splash><Empty icon="offline" title="No hay conexión"><p>La primera vez hace falta señal para traer tus datos. Después la app anda sin señal.</p><Button onClick={retry}>Probar de nuevo</Button></Empty></Splash>;
+    case 'sin-conexion': return <Stuck title="No hay conexión" action="Probar de nuevo" onAction={retry}>La primera vez hace falta señal para traer tus datos. Después la app anda sin señal.</Stuck>;
     case 'campo': return <FarmScreen profile={s.profile} />;
   }
 }
 
-/** Al abrir, sobre pizarra: es el mismo dibujo que trae index.html, para que no haya un fogonazo blanco. */
-const Splash = ({ children, opening = !children }: { children?: ReactNode; opening?: boolean }) => <main className={opening ? 'door night' : 'door'}><div className="door-in center">{children ?? <span className="beat"><Mark size={96} /></span>}<span className="sr" role="status">{children ? '' : 'Abriendo Mechagro'}</span></div></main>;
+/** Al abrir, sobre pizarra: es el mismo dibujo que trae index.html, para que no haya un fogonazo blanco. El texto aparece solo si tarda. */
+const Splash = ({ text = 'Abriendo Mechagro…' }: { text?: string }) => <main className="door night"><span className="beat"><Mark size={96} /></span><p className="mu" role="status">{text}</p></main>;
+
+/** Todavía no se puede abrir el campo: por qué, y el botón para resolverlo. */
+const Stuck = ({ title, action, onAction, children }: { title: string; action: string; onAction: () => void; children: ReactNode }) => <Gate title={title}><p className="mu">{children}</p><Button className="big" onClick={onAction}>{action}</Button></Gate>;
 
 const NAV: [Tab, string, IconName][] = [['', 'Registrar', 'mic'], ['atender', 'Atender', 'list'], ['maquinas', 'Máquinas', 'tractor'], ['numeros', 'Números', 'chart'], ['mas', 'Más', 'more']];
 
@@ -96,9 +100,9 @@ function Farm({ profile, store, sync }: Pick<AppApi, 'profile' | 'store' | 'sync
   }, [urgent]);
 
   if (!data.machines.size && !data.synced) {
-    return <Splash opening={status !== 'sin-senal' && status !== 'sin-sesion'}>{status === 'sin-senal' ? <Empty icon="offline" title="No hay conexión"><p>Falta traer tus datos a este teléfono. Es solo la primera vez.</p><Button onClick={() => void sync.run()}>Probar de nuevo</Button></Empty>
-      : status === 'sin-sesion' ? <Empty icon="offline" title="Hay que volver a entrar"><Button onClick={askSignIn}>Entrar</Button></Empty>
-      : <><span className="beat"><Mark size={96} /></span><p className="mu" role="status">Trayendo tus datos…</p></>}</Splash>;
+    if (status === 'sin-senal') return <Stuck title="No hay conexión" action="Probar de nuevo" onAction={() => void sync.run()}>Falta traer tus datos a este teléfono. Es solo la primera vez.</Stuck>;
+    if (status === 'sin-sesion') return <Stuck title="Hay que volver a entrar" action="Entrar" onAction={askSignIn}>La sesión se cerró. Entrá otra vez y traemos tus datos a este teléfono.</Stuck>;
+    return <Splash text="Trayendo tus datos…" />;
   }
   if (!data.machines.size && !data.events.size && !later) return <AppContext value={api}><FleetScreen onDone={() => { setLater(true); go(''); }} /><Toasts list={toasts} /></AppContext>;
 

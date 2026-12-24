@@ -4,16 +4,18 @@ import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import type { Changes, Table } from './store';
 import { BackendError, type Backend, type Interpretation } from './sync';
 
+/** Lo que tardaría demasiado se corta: con mala señal es mejor reintentar que esperar. */
+export const limit = (ms: number): AbortSignal => AbortSignal.timeout(ms);
+
 export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+  // Entrar o crear la cuenta no traen límite propio: sin esto, con una señal que no contesta se esperaría minutos.
+  global: { fetch: (url, init) => fetch(url, init?.signal || !String(url).includes('/auth/v1/') ? init : { ...init, signal: limit(20_000) }) },
 });
 /** Donde supabase-js guarda la sesión: si está, la persona no salió, aunque ahora no haya señal para renovarla. */
 export const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 
 const NAMES: Record<Table, string> = { machines: 'machines', tasks: 'maintenance_tasks', entries: 'entries', events: 'events' };
-
-/** Lo que tardaría demasiado se corta: con mala señal es mejor reintentar que esperar. */
-const limit = (ms: number): AbortSignal => AbortSignal.timeout(ms);
 
 interface Failure { message: string; code?: string }
 function check(r: { error: Failure | null; status: number }): void {

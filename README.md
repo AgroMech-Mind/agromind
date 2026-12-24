@@ -40,7 +40,7 @@ Los colores están en un solo lugar, `src/styles/base.css`, con un juego para el
 | Rojo | Las fallas |
 | Azul acero | Lo que no pide atención: enlaces, íconos y gráficos |
 
-El logo, una M adentro del reloj de horas de una máquina, es `src/public/icono.svg`. Si cambia, `node scripts/iconos.mjs` rehace los íconos, y el dibujo se copia también a `Mark`, en `src/app/parts/icons.tsx`, y al símbolo `logo` de `src/index.html`. `npm test` controla que todo se lea y que la marca sea la misma en todos lados.
+El logo, una M adentro del reloj de horas de una máquina, es `src/public/icono.svg`. Si cambia, `node scripts/iconos.mjs` rehace los íconos, y el dibujo se copia también a `Mark`, en `src/app/parts/icons.tsx`, y al símbolo `logo` de `src/index.html`. La escena de la portada (el campo al atardecer y el tractor) está en `src/index.html` y, para las pantallas de entrada de la app, en `src/app/parts/gate.tsx`. `npm test` controla que todo se lea y que la marca y la escena sean las mismas en todos lados.
 
 ## Trabajar en el código
 

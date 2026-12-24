@@ -35,7 +35,7 @@
 
 /* Botones y campos: grandes, para usarlos con guantes o apurado */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 8px 18px; border: 1px solid transparent; border-radius: 10px; background: var(--ac); color: var(--on); font-weight: 650; line-height: 1.2; text-align: center; text-decoration: none; }
-.btn:active { transform: translateY(1px); } .btn:disabled { opacity: .45; cursor: default; }
+.btn:active { transform: translateY(1px); } .btn:disabled { opacity: .45; cursor: default; } .btn[aria-busy='true'] { opacity: .85; }
 .btn.soft { background: var(--sf); color: var(--tx); border-color: var(--bd); }
 .btn.ghost { background: transparent; color: var(--tx); border-color: var(--bc); }
 .btn.danger { background: transparent; color: var(--er); border-color: currentColor; }
@@ -57,7 +57,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--lk); outlin
 .unit { position: relative; display: block; } .unit i { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--mu); font-style: normal; pointer-events: none; }
 .unit:has(i) input { padding-right: 52px; }
 .unit input.huge { min-height: 72px; font-size: 32px; font-weight: 700; }
-.show { position: absolute; right: 4px; top: 4px; bottom: 4px; padding: 0 12px; border: 0; background: var(--bg); color: var(--lk); font-weight: 600; } .unit:has(.show) input { padding-right: 84px; }
+.show { position: absolute; right: 4px; top: 4px; bottom: 4px; padding: 0 12px; border: 0; background: none; color: var(--lk); font-weight: 600; } .unit:has(.show) input { padding-right: 84px; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; }
 .seg { display: inline-flex; gap: 4px; flex: none; } .seg .chip { border-radius: 8px; min-width: 52px; } .seg.solo { margin: 0 0 12px; } .seg.wide { display: flex; margin: 0 0 10px; } .seg.wide .chip { flex: 1 1 auto; padding: 6px 4px; }
 .money { display: flex; gap: 8px; } .money .unit { flex: 1; min-width: 0; }
@@ -143,12 +143,33 @@ ol { margin: 6px 0 18px; padding-left: 22px; } ol li + li { margin-top: 6px; }
 @media (min-width: 640px) { .sheet { margin: auto; border-radius: 18px; } }
 .toasts { position: fixed; inset: auto 12px calc(76px + env(safe-area-inset-bottom)); z-index: 20; display: grid; justify-items: center; gap: 8px; pointer-events: none; } .toast { display: flex; align-items: center; gap: 4px; max-width: 520px; padding: 4px 6px 4px 16px; min-height: 52px; border-radius: 12px; box-shadow: var(--shadow); pointer-events: auto; line-height: 1.25; border: 1px solid var(--bc); } .toast span { flex: 1; padding: 8px 8px 8px 0; } .toast.er { background: #85202A; color: #fff; } .toast.er button { color: inherit; } .toast button { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--ac); font-weight: 700; white-space: nowrap; }
 @media (min-width: 900px) { .toasts { left: 236px; bottom: 24px; } }
-/* Antes de entrar no hay menú que esquivar, y el aviso ocupa su lugar al final: en un teléfono chico no deja nada tapado. */
-.door ~ .toasts { position: sticky; inset: auto; bottom: calc(12px + env(safe-area-inset-bottom)); padding: 0 12px; }
+/* Antes de entrar, los botones están abajo: el aviso va arriba, sobre el cielo, donde no tapa nada. */
+.gate ~ .toasts { inset: calc(12px + env(safe-area-inset-top)) 12px auto; } .gate ~ .toasts .toast { justify-content: space-between; min-width: min(100%, 420px); }
 
-/* Entrada */
-.door { min-height: 100dvh; display: grid; place-items: center; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); } .door-in { width: 100%; max-width: 420px; display: grid; gap: 14px; } .door-in.wide { max-width: 560px; } .door-in.center { justify-items: center; text-align: center; } .door form { display: grid; } .door form .btn { margin-top: 18px; } .door form .note { margin-top: 14px; }
-.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 22px; letter-spacing: -.02em; text-decoration: none; } .door-l { display: grid; justify-items: center; }
+/* Al abrir: pizarra y el logo, como en index.html. El texto aparece si tarda, sin mover el logo. */
+.door { position: relative; min-height: 100dvh; display: grid; place-items: center; } .door .mu { position: absolute; top: calc(50% + 62px); animation: show .3s 1.5s both; } @keyframes show { from { opacity: 0; } }
+
+/* Antes de entrar: atrás, la escena de la portada; adelante, la tarjeta. En el teléfono sube desde abajo; en una pantalla apaisada va a la derecha. */
+.gate { --card: 440px; min-height: 100dvh; display: flex; flex-direction: column; } .gate.wide { --card: 560px; } body:has(.gate) { background: var(--sf); }
+.gate-h { --sun: 84cqw; position: relative; flex: 1 0 0; min-height: calc(86px + env(safe-area-inset-top)); overflow: hidden; container: gate / size; }
+/* El dibujo crece hasta cubrir todo y se corre para que el sol caiga en --sun. */
+.gate-f { --u: max(100cqw / 1160, 100cqh / 770); position: absolute; bottom: 0; left: clamp(100cqw - 1440 * var(--u), var(--sun) - 960 * var(--u), 0px); width: calc(1440 * var(--u)); height: calc(770 * var(--u)); }
+.gate-t { position: absolute; left: 3cqw; bottom: 30px; width: min(80cqw, 300px + 16cqw, (100cqh - 100px) * 2.7); }
+.brand { position: relative; display: flex; align-items: center; gap: 10px; width: fit-content; margin: calc(14px + env(safe-area-inset-top)) 20px 0; font-size: 22px; letter-spacing: -.02em; text-decoration: none; }
+.gate-p { position: relative; margin: clamp(10px, (100cqh - 210px) / 6, 20px) 20px 0; font-size: clamp(20px, (100cqh - 130px) / 9.5, min(7.4cqw, 50px)); font-weight: 800; line-height: 1.06; letter-spacing: -.035em; } .gate-p span { display: block; text-wrap: balance; }
+.gate-in { position: relative; margin-top: -22px; padding: 26px 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; background: var(--sf); }
+.gate-c { display: grid; gap: 12px; max-width: var(--card); margin: 0 auto; } .gate form { display: grid; } .gate form .big { margin-top: 18px; } .gate form .note { margin-top: 14px; } .gate .mu + .btn, .gate h2 { margin-top: 8px; } .step { margin-bottom: -8px; color: var(--mu); font-size: 14px; font-weight: 650; }
+.gate .field { position: relative; } .forgot { position: absolute; top: -13px; right: -8px; min-height: 40px; font-size: 14px; }
+/* Con poco lugar, primero se va la frase y después el dibujo: con el teclado abierto manda el formulario. */
+@container gate (max-height: 244px) { .gate-p { display: none; } }
+@container gate (max-height: 150px) { .gate-f, .gate-t { display: none; } }
+@media (min-width: 760px) and (orientation: landscape) {
+  .gate { --side: max(28px, env(safe-area-inset-left), env(safe-area-inset-right), (100vw - 1200px) / 2); --width: min(var(--card), 50vw); align-items: flex-end; justify-content: center; padding: 28px var(--side); }
+  .gate-h { --sun: calc(100cqw - var(--side) - var(--width) / 2); position: fixed; inset: 0; } .gate-f circle { display: none; } .dusk { opacity: .62; }
+  .gate-t { left: calc(var(--side) - 14px); bottom: 5cqh; width: min(100cqw - 2 * var(--side) - var(--width) - 10px, 620px); }
+  .brand { margin: 26px var(--side) 0; } .gate-p { max-width: min(10em, 100cqw - 2 * var(--side) - var(--width) - 24px); margin: clamp(14px, 9cqh, 90px) var(--side) 0; font-size: clamp(26px, 4.4cqw, 60px); }
+  .gate-in { width: var(--width); margin: 0; padding: 28px; border-radius: 18px; box-shadow: 0 24px 60px rgb(6 11 18 / 50%); }
+}
 
 /* Gráficos */
 .chart { margin: 0 0 10px; } figcaption, .table h2 { font-size: 16px; font-weight: 700; margin-bottom: 12px; }

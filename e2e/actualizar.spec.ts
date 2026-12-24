@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
-import { alDia, entrar, instalada } from './ayuda.ts';
+import { alDia, entrar, instalada, mirar } from './ayuda.ts';
 import { campo } from './datos.ts';
 
 const TIPOS: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -48,6 +48,13 @@ test('si hay otra versión, avisa también antes de entrar', async ({ page, siti
   await volver(page); await expect(aviso).toBeHidden();
   sitio.publicar(); await volver(page);
   await expect(aviso).toBeVisible();
+  // Ni en el teléfono más chico tapa algo que haya que tocar.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mirar(page);
+  expect(await page.evaluate(() => {
+    const t = document.querySelector('.toast')!.getBoundingClientRect();
+    return [...document.querySelectorAll('form input, form button, form ~ button')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > t.top && r.top < t.bottom; }).length;
+  })).toBe(0);
   await page.getByRole('button', { name: 'Actualizar' }).click();
   await expect.poll(() => versiones(page)).toEqual(['agromind-nueva']);
   await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();

@@ -5,15 +5,16 @@
 import type { User } from '@supabase/supabase-js';
 import { LocalDb } from '../data/db';
 import { Store } from '../data/store';
-import { remote, SESSION_KEY, supabase } from '../data/remote';
+import { limit, remote, SESSION_KEY, supabase } from '../data/remote';
 import { Sync, type Interpretation } from '../data/sync';
 import { applyInterpretation } from '../lib/log';
 import { buildView } from '../lib/view';
 
 export interface Profile { userId: string; email: string; org: { id: string; name: string } | null; workshop: boolean }
+export interface Notice { text: string; tone: 'ok' | 'wn' }
 export type Session =
   | { step: 'cargando' }
-  | { step: 'entrar'; notice?: string }
+  | { step: 'entrar'; notice?: Notice }
   | { step: 'clave-nueva' }
   | { step: 'sin-conexion'; user: User }
   | { step: 'campo'; profile: Profile }
@@ -71,7 +72,7 @@ async function interpreted(store: Store, entry: string, r: Interpretation): Prom
 
 /** Busca el establecimiento de la persona. */
 async function identify(user: User): Promise<void> {
-  const { data, error } = await supabase.from('memberships').select('role, organizations(id, name, type)').eq('user_id', user.id);
+  const { data, error } = await supabase.from('memberships').select('role, organizations(id, name, type)').eq('user_id', user.id).abortSignal(limit(12_000));
   if (recovering || known !== user.id) return;
   if (error) {
     if (state.step !== 'lista') set({ step: 'sin-conexion', user });
@@ -82,7 +83,15 @@ async function identify(user: User): Promise<void> {
   await open({ userId: user.id, email: user.email ?? '', org: farm ? { id: farm.id, name: farm.name } : null, workshop: orgs.some((o) => o.type === 'workshop') });
 }
 
+/** Un enlace de correo vencido o ya usado trae el error en la dirección. Si no se dice, parece que la app no anda. */
+function brokenLink(): Notice | undefined {
+  if (!/[#&]error(_code)?=/.test(location.hash)) return undefined;
+  history.replaceState(null, '', location.pathname);
+  return { text: 'El enlace del correo venció o ya se usó. Para pedir otro, tocá «Me olvidé la contraseña».', tone: 'wn' };
+}
+
 export async function start(): Promise<void> {
+  const notice = brokenLink();
   const profile = readProfile();
   if (profile?.org && hasSession()) { known = profile.userId; await open(profile); }
   supabase.auth.onAuthStateChange((event, s) => {
@@ -93,11 +102,11 @@ export async function start(): Promise<void> {
       if (event === 'SIGNED_OUT') {
         if (leaving) return; // signOut avisa cuando termina de borrar
         known = null;
-        if (state.step !== 'lista') set({ step: 'entrar' });
+        if (state.step !== 'lista') set({ step: 'entrar', notice });
         else void state.sync.run(); // venció la sesión: se sigue anotando y la app avisa que hay que volver a entrar
         return;
       }
-      if (!s) { if (!hasSession() && state.step !== 'lista') set({ step: 'entrar' }); return; }
+      if (!s) { if (!hasSession() && state.step !== 'lista') set({ step: 'entrar', notice }); return; }
       if (event === 'TOKEN_REFRESHED' || (known === s.user.id && state.step === 'lista' && event === 'SIGNED_IN')) {
         if (state.step === 'lista' && state.sync.current() === 'sin-sesion') void state.sync.run();
         return;
@@ -111,11 +120,11 @@ export async function start(): Promise<void> {
 export const retry = (): void => { if (state.step === 'sin-conexion') { const { user } = state; set({ step: 'cargando' }); void identify(user); } };
 
 /** Para volver a entrar sin perder lo que está en el teléfono. */
-export function askSignIn(): void { close(); set({ step: 'entrar', notice: 'Volvé a entrar para enviar lo que anotaste. No se perdió nada.' }); }
+export function askSignIn(): void { close(); set({ step: 'entrar', notice: { text: 'Volvé a entrar para enviar lo que anotaste. No se perdió nada.', tone: 'ok' } }); }
 
 export async function createFarm(name: string): Promise<void> {
   if (state.step !== 'campo') return;
-  const { profile } = state, { data, error } = await supabase.rpc('create_organization', { org_name: name, org_type: 'producer' });
+  const { profile } = state, { data, error } = await supabase.rpc('create_organization', { org_name: name, org_type: 'producer' }).abortSignal(limit(20_000));
   if (error) throw error;
   await open({ ...profile, org: { id: data as string, name } });
 }
@@ -156,7 +165,7 @@ export async function signOut(): Promise<void> {
 export function explain(e: unknown): string {
   const x = e as { message?: string; code?: string; status?: number; name?: string };
   const m = (x.message ?? '').toLowerCase();
-  if (x.status === 0 || x.name === 'AuthRetryableFetchError' || /failed to fetch|load failed|networkerror/.test(m)) return 'No hay conexión. Probá de nuevo cuando tengas señal.';
+  if (x.status === 0 || x.name === 'AuthRetryableFetchError' || /failed to fetch|load failed|networkerror|timeouterror|timed out/.test(m)) return 'No hay conexión. Probá de nuevo cuando tengas señal.';
   if (x.code === 'invalid_credentials' || /invalid login/.test(m)) return 'El correo o la contraseña no coinciden.';
   if (x.code === 'user_already_exists' || /already registered/.test(m)) return 'Ese correo ya tiene una cuenta. Entrá con tu contraseña.';
   if (x.code === 'weak_password' || /password should/.test(m)) return 'La contraseña tiene que tener al menos 8 caracteres.';
