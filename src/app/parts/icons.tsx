@@ -36,13 +36,16 @@ export function Icon({ name, size, className }: { name: IconName; size?: number;
   return <svg className={className ? `ico ${className}` : 'ico'} viewBox="0 0 24 24" aria-hidden="true" {...(size ? { width: size, height: size, style: { width: size, height: size } } : {})}>{PATHS[name]}</svg>;
 }
 
-/** La marca: una M sobre surcos. Es el mismo dibujo que src/public/icono.svg. */
+/** La marca: una M y, asomando en el medio, un engranaje con un tilde. Es el mismo dibujo que src/public/icono.svg. */
 export function Mark({ size = 28 }: { size?: number }) {
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#163D32" />
-      <path d="M10 50 18 14.5h4L32 31l10-16.5h4L54 50" fill="none" stroke="#B7D94B" strokeWidth="6.5" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M22 50 26.2 39.5M42 50 37.8 39.5M32 50v-8.5" fill="none" stroke="#F5F6F2" strokeWidth="4.2" strokeLinejoin="round" strokeLinecap="round" />
+      <rect width="64" height="64" rx="14" fill="#182536" />
+      <path d="M20.07 26.23A12.8 12.8 0 0 1 19.37 19.54L15.79 18.01A16.6 16.6 0 0 1 16.78 14.98L20.57 15.84A12.8 12.8 0 0 1 22.99 12.51L21 9.17A16.6 16.6 0 0 1 23.57 7.3L26.14 10.22A12.8 12.8 0 0 1 30.05 8.95L30.41 5.08A16.6 16.6 0 0 1 33.59 5.08L33.95 8.95A12.8 12.8 0 0 1 37.86 10.22L40.43 7.3A16.6 16.6 0 0 1 43 9.17L41.01 12.51A12.8 12.8 0 0 1 43.43 15.84L47.22 14.98A16.6 16.6 0 0 1 48.21 18.01L44.63 19.54A12.8 12.8 0 0 1 43.93 26.23L34.15 38.26Q32 40.9 29.85 38.26Z" fill="#F28C0C" stroke="#F28C0C" strokeLinejoin="round" />
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9.4 54.6 12.8 27.6 32 51.2 51.2 27.6 54.6 54.6" stroke="#F4F6F8" strokeWidth="7.8" />
+        <path d="M25.6 21 30.2 25.6 38.7 16.4" stroke="#182536" strokeWidth="4.3" />
+      </g>
     </svg>
   );
 }

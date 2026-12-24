@@ -195,7 +195,8 @@ describe('el módulo de taller, en pausa, sigue entero', () => {
     bien(await pasa(ana.db, { stage: 4 }));
     bien(await pasa(taller.db, { stage: 5 }));
     bien(await pasa(taller.db, { stage: 6, confirmed_cause: 'Batería', final_cost: 120 }));
-    const { data } = await ana.db.from('events').select('type,cost').eq('machine_id', x).order('created_at');
+    // El diagnóstico y el arreglo nacen en el mismo instante: sin el segundo orden, la base puede devolverlos al revés.
+    const { data } = await ana.db.from('events').select('type,cost').eq('machine_id', x).order('created_at').order('type');
     expect(data!.map((d) => d.type)).toEqual(['registro', 'orden', 'orden', 'orden', 'orden', 'orden', 'orden', 'diag', 'rep']);
     expect(data!.at(-1)!.cost).toBe(120);
   });

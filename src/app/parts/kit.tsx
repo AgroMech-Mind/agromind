@@ -4,7 +4,7 @@ import { amountsOf } from '../../lib/format';
 import { SEVERITY, TYPE_LABEL, type EventType, type LogEvent } from '../../lib/types';
 import { Icon, type IconName } from './icons';
 
-export function Button({ kind = 'main', icon, className = '', children, ...rest }: ComponentProps<'button'> & { kind?: 'main' | 'soft' | 'lime' | 'ghost' | 'danger' | 'link'; icon?: IconName }) {
+export function Button({ kind = 'main', icon, className = '', children, ...rest }: ComponentProps<'button'> & { kind?: 'main' | 'soft' | 'ghost' | 'danger' | 'link'; icon?: IconName }) {
   return <button type="button" {...rest} className={`btn ${kind} ${className}`}>{icon && <Icon name={icon} />}{children}</button>;
 }
 

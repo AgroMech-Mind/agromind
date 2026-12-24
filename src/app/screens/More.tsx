@@ -7,11 +7,14 @@ import { machineName, plural } from '../../lib/format';
 import { useApp } from '../context';
 import { useInstall } from '../install';
 import { Icon } from '../parts/icons';
-import { AsyncButton, Button, Field, Section, Sheet } from '../parts/kit';
+import { AsyncButton, Button, Chip, Field, Section, Sheet } from '../parts/kit';
 import { explain, renameFarm, signOut } from '../session';
+import { setTheme, useTheme, type Theme } from '../theme';
+
+const THEMES: [Theme, string][] = [['auto', 'Automática'], ['light', 'Clara'], ['dark', 'Noche']];
 
 export function MoreScreen() {
-  const app = useApp(), { profile, view, store, sync } = app, install = useInstall();
+  const app = useApp(), { profile, view, store, sync } = app, install = useInstall(), theme = useTheme();
   const [sheet, setSheet] = useState<'nombre' | 'salir' | 'instalar' | 'whatsapp' | null>(null);
   const outbox = view.data.outbox.filter((o) => o.kind !== 'interpret'), failed = outbox.filter((o) => o.failed), waiting = outbox.length - failed.length;
   const file = `mechagro-${dateKey(view.now)}.csv`;
@@ -31,6 +34,12 @@ export function MoreScreen() {
         <div className="card menu">
           {!install.installed && <button type="button" onClick={() => (install.prompt ? void install.prompt() : setSheet('instalar'))}><Icon name="phone" /><span><b>Instalar en el teléfono</b><small>Queda como una app más y abre sin señal</small></span></button>}
           <button type="button" onClick={() => setSheet('whatsapp')}><Icon name="share" /><span><b>Guardar mensajes de WhatsApp</b><small>Lo que te manda el operador, directo al historial</small></span></button>
+        </div>
+      </Section>
+      <Section title="Apariencia">
+        <div className="card">
+          <div className="seg wide" role="group" aria-label="Apariencia">{THEMES.map(([t, label]) => <Chip key={t} on={t === theme} onClick={() => setTheme(t)}>{label}</Chip>)}</div>
+          <p className="mu small">Automática sigue a tu teléfono. Noche queda siempre oscura, para que en la cabina no encandile.</p>
         </div>
       </Section>
       <Section title="Cuenta">

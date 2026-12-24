@@ -45,7 +45,7 @@ export function IssueCard({ e, showMachine = true }: { e: LogEvent; showMachine?
   );
 }
 
-const TONE = { vencido: 'er', pronto: 'wn', 'al-dia': 'ok', hecho: 'mu' } as const;
+const TONE = { vencido: 'av', pronto: 'wn', 'al-dia': 'ok', hecho: 'mu' } as const;
 export function TaskCard({ t, showMachine = true, onEdit }: { t: TaskStatus; showMachine?: boolean; onEdit?: () => void }) {
   const { view } = useApp(), close = useResolve(), m = view.data.machines.get(t.task.machine_id);
   const inner = <>

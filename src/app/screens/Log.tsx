@@ -110,7 +110,7 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
   return (
     <div hidden={hidden} ref={top} className="log">
       <h1 className="sr">Registrar</h1>
-      <form className={`cap ${hearing ? 'live' : ''}`} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <form className={`cap night ${hearing ? 'live' : ''}`} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <textarea ref={box} rows={3} maxLength={2000} aria-label="Contá qué pasó" readOnly={hearing !== null}
           placeholder={hearing ? 'Te escucho…' : chosen ? `¿Qué pasó con ${machineName(chosen)}?` : '¿Qué pasó? Nombrá la máquina y contalo como te salga'}
           value={hearing ? [text, hearing.partial].filter(Boolean).join('. ') : text}
@@ -125,12 +125,12 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
         )}
         <div className={ready ? 'cap-b ready' : 'cap-b'}>
           {hearing ? <>
-            <Button kind="lime" className="big" icon="check" onClick={dictate}>Listo, guardar</Button>
+            <Button className="big" icon="check" onClick={dictate}>Listo, guardar</Button>
             <Button kind="ghost" onClick={cancel}>Cancelar</Button>
           </> : <>
-            {ready && <Button kind="lime" className="big" icon="check" type="submit">Guardar</Button>}
-            {voice && !ready && <Button kind="lime" className="big" icon="mic" onClick={dictate}>Hablar</Button>}
-            {!voice && !ready && <Button kind="lime" className="big" icon="edit" onClick={() => { box.current?.focus(); setHint('Tocá el micrófono del teclado y hablá, o escribilo.'); }}>Escribir</Button>}
+            {ready && <Button className="big" icon="check" type="submit">Guardar</Button>}
+            {voice && !ready && <Button className="big" icon="mic" onClick={dictate}>Hablar</Button>}
+            {!voice && !ready && <Button className="big" icon="edit" onClick={() => { box.current?.focus(); setHint('Tocá el micrófono del teclado y hablá, o escribilo.'); }}>Escribir</Button>}
             {voice && ready && <Button kind="ghost" icon="mic" onClick={dictate} aria-label="Agregar hablando" />}
             <label className="btn ghost"><Icon name="camera" /><span>Foto</span>
               <input type="file" accept="image/*" capture="environment" className="sr" onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }} /></label>

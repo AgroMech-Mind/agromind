@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Mechagro: el historial de tus máquinas, hablando</title>
   <meta name="description" content="Decile al teléfono qué pasó con la máquina. Mechagro anota la falla, las horas, el gasoil y el costo, y te avisa cuándo toca el service. Anda sin señal.">
-  <meta name="theme-color" content="#0c2a22">
+  <meta name="theme-color" content="#0F1926">
   <link rel="canonical" href="https://agromech-mind.github.io/agromind/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_AR">
@@ -22,9 +22,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icono-180.png">
-  <script type="module" crossorigin src="./assets/sitio-CRfzNofv.js"></script>
+  <script type="module" crossorigin src="./assets/sitio-Di_acgW7.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/speech-BDZKN9cm.js">
-  <link rel="stylesheet" crossorigin href="./assets/sitio-CS9mCtdD.css">
+  <link rel="stylesheet" crossorigin href="./assets/sitio-BRHAqRgo.css">
 </head>
 <body>
 <svg width="0" height="0" class="sprite" aria-hidden="true">
@@ -37,7 +37,7 @@
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
 </svg>
 
-<header>
+<header class="night">
   <a class="marca" href="./"><img src="./icono.svg" width="34" height="34" alt="">Mechagro</a>
   <nav aria-label="Principal"><a href="#como">Cómo se anota</a><a href="#sirve">Para qué sirve</a><a href="#preguntas">Preguntas</a></nav>
   <a class="b claro" href="./app/" data-app>Entrar</a>
@@ -47,39 +47,42 @@
 <div class="hero">
   <svg class="lote" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <defs>
-      <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2720"/><stop offset=".62" stop-color="#1d5341"/><stop offset="1" stop-color="#3f7d55"/></linearGradient>
-      <radialGradient id="sol"><stop offset="0" stop-color="#f3f7cf"/><stop offset=".16" stop-color="#d7e98a"/><stop offset=".5" stop-color="#8fbd55" stop-opacity=".5"/><stop offset="1" stop-color="#3f7d55" stop-opacity="0"/></radialGradient>
-      <linearGradient id="tierra" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6b46"/><stop offset=".3" stop-color="#1c4b39"/><stop offset="1" stop-color="#0f3027"/></linearGradient>
-      <linearGradient id="planta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc552"/><stop offset=".45" stop-color="#5d9248"/><stop offset="1" stop-color="#2f6a40"/></linearGradient>
-      <linearGradient id="vidrio" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eaf6c4"/><stop offset="1" stop-color="#6fa78c"/></linearGradient>
+      <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F1926"/><stop offset=".5" stop-color="#24405E"/><stop offset=".8" stop-color="#7A5A56"/><stop offset="1" stop-color="#D98032"/></linearGradient>
+      <radialGradient id="sol"><stop offset="0" stop-color="#FFF1CF"/><stop offset=".16" stop-color="#FFC462"/><stop offset=".5" stop-color="#F28C0C" stop-opacity=".45"/><stop offset="1" stop-color="#F28C0C" stop-opacity="0"/></radialGradient>
+      <radialGradient id="sombra"><stop offset=".45" stop-color="#0F1926" stop-opacity=".74"/><stop offset="1" stop-color="#0F1926" stop-opacity="0"/></radialGradient>
+      <linearGradient id="tierra" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4A22"/><stop offset=".3" stop-color="#2B2C33"/><stop offset="1" stop-color="#121B27"/></linearGradient>
+      <linearGradient id="planta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0A53C"/><stop offset=".4" stop-color="#8E6236"/><stop offset="1" stop-color="#33414F"/></linearGradient>
+      <linearGradient id="vidrio" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE3AE"/><stop offset="1" stop-color="#7D9DBE"/></linearGradient>
     </defs>
     <rect width="1440" height="620" fill="url(#cielo)"/>
     <ellipse cx="960" cy="604" rx="520" ry="360" fill="url(#sol)"/>
-    <circle cx="960" cy="566" r="58" fill="#f6f9dc"/>
-    <path d="M0 580q40-34 84-14 30-40 78-16 36-30 80 2 40-26 78 6 44-16 74 10 40-10 60 14v40H0zM1090 592q34-30 70-10 36-36 84-8 34-28 70 2 50-34 126-6v52h-350z" fill="#123c30"/>
-    <path d="M12 606v-74l28-20 28 20v74zM74 606v-92l32-22 32 22v92z" fill="#2b6b51"/><path d="M40 512l28 20v74H54v-70zM106 492l32 22v92h-16v-88z" fill="#1a4d3c"/>
-    <g stroke="#0b2a21" stroke-width="3" fill="none"><path d="M1366 608l14-118 14 118M1370 574h20M1373 546h14M1376 518h8"/><circle cx="1380" cy="478" r="19"/><path d="M1380 459v38M1361 478h38M1367 465l26 26M1393 465l-26 26M1399 478l24-7v14z"/></g>
+    <!-- El cielo va más oscuro donde cae el texto: sobre el naranja no se leería. -->
+    <ellipse cx="350" cy="390" rx="560" ry="350" fill="url(#sombra)"/>
+    <circle id="disco" cx="960" cy="566" r="58" fill="#FFF3D6"/>
+    <path d="M0 580q40-34 84-14 30-40 78-16 36-30 80 2 40-26 78 6 44-16 74 10 40-10 60 14 28 2 38 26H0zM1062 608q8-18 28-16 34-30 70-10 36-36 84-8 34-28 70 2 50-34 126-6v34z" fill="#17273B"/>
+    <path d="M12 606v-74l28-20 28 20v74zM74 606v-92l32-22 32 22v92z" fill="#34506F"/><path d="M40 512l28 20v74H54v-70zM106 492l32 22v92h-16v-88z" fill="#1F344D"/>
+    <g id="molino" stroke="#101B29" stroke-width="3" fill="none" transform="translate(738 605) scale(.7) translate(-1380 -608)"><path d="M1366 608l14-118 14 118M1370 574h20M1373 546h14M1376 518h8"/><circle cx="1380" cy="478" r="19"/><path d="M1380 459v38M1361 478h38M1367 465l26 26M1393 465l-26 26M1399 478l24-7v14z"/></g>
     <g id="campo"><rect y="604" width="1440" height="296" fill="url(#tierra)"/><g id="surcos" fill="url(#planta)"></g></g>
     <g id="tractor" transform="translate(470 822) scale(.88)">
-      <ellipse cx="60" cy="4" rx="330" ry="15" fill="#0a231c" opacity=".55"/>
-      <path d="M-246-172H-8l-46 118h-150z" fill="#e4eadb"/><path d="M-246-172H-8l-9 24h-220z" fill="#fff"/><path d="M-54-54h-150l-14-36h178z" fill="#b9c7b4"/>
-      <path d="M-190-148v84M-130-148v94M-70-148v84" stroke="#a9b8a4" stroke-width="4"/><path d="M-250-176H-4v10h-246z" fill="#163d32"/><path d="M-22-60 40-34H-60z" fill="#163d32"/>
-      <circle cx="-130" cy="-46" r="50" fill="#0d1a16"/><circle cx="-130" cy="-46" r="27" fill="#b7d94b"/><circle cx="-130" cy="-46" r="9" fill="#163d32"/>
-      <path d="M118-104h152q26 0 30 24l5 34h-92l-60 10h-35z" fill="#b7d94b"/><path d="M118-62h184l3 16h-92l-60 10h-35z" fill="#8fae34"/><path d="M288-98h13v44h-13z" fill="#163d32"/><path d="M176-92h92M176-80h92" stroke="#7f9c2c" stroke-width="4"/>
-      <path d="M214-104v-64q0-8 8-8" stroke="#0d1a16" stroke-width="8" fill="none"/>
-      <path d="M44-104 60-204h84l18 100v28H44z" fill="#163d32"/><path d="M58-108l13-84h34v84zM113-192h24l15 84h-39z" fill="url(#vidrio)"/><path d="M46-218h108q8 0 8 8v8H42v-8q0-8 4-8z" fill="#f5f6f2"/>
-      <path d="M-2-88a80 80 0 0 1 148-6l-16 8a62 62 0 0 0-114 4z" fill="#f5f6f2"/>
-      <circle cx="72" cy="-64" r="64" fill="#0d1a16"/><circle cx="72" cy="-64" r="54" fill="none" stroke="#2a3b35" stroke-width="9" stroke-dasharray="9 8"/><circle cx="72" cy="-64" r="35" fill="#f5f6f2"/><path d="M37-64a35 35 0 0 0 70 0z" fill="#cdd6c8"/><circle cx="72" cy="-64" r="11" fill="#163d32"/>
-      <circle cx="262" cy="-42" r="42" fill="#0d1a16"/><circle cx="262" cy="-42" r="34" fill="none" stroke="#2a3b35" stroke-width="7" stroke-dasharray="7 7"/><circle cx="262" cy="-42" r="22" fill="#f5f6f2"/><path d="M240-42a22 22 0 0 0 44 0z" fill="#cdd6c8"/><circle cx="262" cy="-42" r="7" fill="#163d32"/>
+      <ellipse cx="60" cy="4" rx="330" ry="15" fill="#080D14" opacity=".6"/>
+      <path d="M-246-172H-8l-46 118h-150z" fill="#E3E9EF"/><path d="M-246-172H-8l-9 24h-220z" fill="#fff"/><path d="M-54-54h-150l-14-36h178z" fill="#B4C0CD"/>
+      <path d="M-190-148v84M-130-148v94M-70-148v84" stroke="#A3B1C0" stroke-width="4"/><path d="M-250-176H-4v10h-246z" fill="#182536"/><path d="M-22-60 40-34H-60z" fill="#182536"/>
+      <circle cx="-130" cy="-46" r="50" fill="#0B121B"/><circle cx="-130" cy="-46" r="27" fill="#F28C0C"/><circle cx="-130" cy="-46" r="9" fill="#182536"/>
+      <path d="M118-104h152q26 0 30 24l5 34h-92l-60 10h-35z" fill="#F28C0C"/><path d="M118-62h184l3 16h-92l-60 10h-35z" fill="#C46A04"/><path d="M288-98h13v44h-13z" fill="#182536"/><path d="M176-92h92M176-80h92" stroke="#B66205" stroke-width="4"/>
+      <path d="M214-104v-64q0-8 8-8" stroke="#0B121B" stroke-width="8" fill="none"/>
+      <path d="M44-104 60-204h84l18 100v28H44z" fill="#182536"/><path d="M58-108l13-84h34v84zM113-192h24l15 84h-39z" fill="url(#vidrio)"/><path d="M46-218h108q8 0 8 8v8H42v-8q0-8 4-8z" fill="#F4F6F8"/>
+      <path d="M-2-88a80 80 0 0 1 148-6l-16 8a62 62 0 0 0-114 4z" fill="#F28C0C"/>
+      <circle cx="72" cy="-64" r="64" fill="#0B121B"/><circle cx="72" cy="-64" r="54" fill="none" stroke="#2C3A4B" stroke-width="9" stroke-dasharray="9 8"/><circle cx="72" cy="-64" r="35" fill="#F4F6F8"/><path d="M37-64a35 35 0 0 0 70 0z" fill="#C5CFDA"/><circle cx="72" cy="-64" r="11" fill="#182536"/>
+      <circle cx="262" cy="-42" r="42" fill="#0B121B"/><circle cx="262" cy="-42" r="34" fill="none" stroke="#2C3A4B" stroke-width="7" stroke-dasharray="7 7"/><circle cx="262" cy="-42" r="22" fill="#F4F6F8"/><path d="M240-42a22 22 0 0 0 44 0z" fill="#C5CFDA"/><circle cx="262" cy="-42" r="7" fill="#182536"/>
     </g>
   </svg>
 
 
   <div class="portada">
-    <div class="dice">
+    <div class="dice night">
       <h1>Decí qué pasó con la máquina. Mechagro lo anota.</h1>
       <p>Fallas, horas, gasoil y services de toda tu maquinaria, en una frase y sin llenar formularios. También cuando no hay señal.</p>
-      <p class="acciones"><a class="b lima" href="./app/#/crear">Crear mi cuenta</a><a class="b borde" href="#como">Ver cómo se anota</a></p>
+      <p class="acciones"><a class="b clave" href="./app/#/crear">Crear mi cuenta</a><a class="b borde" href="#como">Ver cómo se anota</a></p>
     </div>
 
     <section class="demo" aria-labelledby="demo-t">
@@ -114,7 +117,7 @@
       <h3>Con el WhatsApp del operador</h3><p>Él te escribe como siempre. Vos compartís ese mensaje con Mechagro y queda en el historial de la máquina.</p>
     </article>
     <article>
-      <div class="viñeta foto"><svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice" class="llanta" aria-hidden="true"><path fill="#8fb0a0" d="M0 0h200v70H0z"/><path fill="#5d9248" d="M0 58q50-14 100-6t100-4v50H0z"/><path fill="#7a6844" d="M0 88h200v32H0z"/><path fill="#5e4f33" d="M36 98h132l-8 7H46z"/><path fill="#0d1a16" d="M55 60a45 45 0 0 1 90 0c0 18-1 24 9 33 6 6 0 9-8 9H54c-8 0-14-3-8-9 10-9 9-15 9-33z"/><circle cx="100" cy="66" r="27" fill="#e4eadb"/><path d="M73 66a27 27 0 0 0 54 0z" fill="#b9c7b4"/><circle cx="100" cy="66" r="8" fill="#33483f"/><path fill="none" stroke="#2f3f39" stroke-width="7" stroke-dasharray="8 8" d="M62 84V62a38 38 0 0 1 76 0v22"/></svg></div>
+      <div class="viñeta foto"><svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice" class="llanta" aria-hidden="true"><path fill="#A9BCD1" d="M0 0h200v70H0z"/><path fill="#7D8B5E" d="M0 58q50-14 100-6t100-4v50H0z"/><path fill="#7a6844" d="M0 88h200v32H0z"/><path fill="#5e4f33" d="M36 98h132l-8 7H46z"/><path fill="#0B121B" d="M55 60a45 45 0 0 1 90 0c0 18-1 24 9 33 6 6 0 9-8 9H54c-8 0-14-3-8-9 10-9 9-15 9-33z"/><circle cx="100" cy="66" r="27" fill="#F28C0C"/><path d="M73 66a27 27 0 0 0 54 0z" fill="#C46A04"/><circle cx="100" cy="66" r="8" fill="#182536"/><path fill="none" stroke="#2C3A4B" stroke-width="7" stroke-dasharray="8 8" d="M62 84V62a38 38 0 0 1 76 0v22"/></svg></div>
       <h3>Con una foto</h3><p>La foto queda guardada con la falla, y desde ahí se la mandás al mecánico con las horas y el detalle.</p>
     </article>
   </div>
@@ -123,17 +126,17 @@
 <section class="banda clara" id="sirve">
   <h2>Lo anotado trabaja para vos</h2>
   <div class="usos">
-    <article><div class="tel"><img src="./assets/atender-BUCAR_aE.webp" width="780" height="1600" loading="lazy" alt="Pantalla Para atender: fallas abiertas ordenadas por gravedad y mantenimientos vencidos o por vencer."></div>
+    <article><div class="tel"><img src="./assets/atender-Lu4Am-jw.webp" width="780" height="1600" loading="lazy" alt="Pantalla Para atender: fallas abiertas ordenadas por gravedad y mantenimientos vencidos o por vencer."></div>
       <h3>Sabés qué atender primero</h3><p>Las fallas quedan abiertas hasta que alguien las arregla. Los services avisan por horas o por fecha, según cómo venís usando la máquina.</p></article>
-    <article><div class="tel"><img src="./assets/maquina-CuMjZQYC.webp" width="780" height="1600" loading="lazy" alt="Pantalla de una máquina: horas, gasto del año, gasoil y consumo aproximado."></div>
+    <article><div class="tel"><img src="./assets/maquina-DBt4yT6N.webp" width="780" height="1600" loading="lazy" alt="Pantalla de una máquina: horas, gasto del año, gasoil y consumo aproximado."></div>
       <h3>Cada máquina tiene su historia</h3><p>Qué se rompió, qué se cambió, a cuántas horas y cuánto salió. Sirve para discutir un arreglo y también para vender la máquina.</p></article>
-    <article><div class="tel"><img src="./assets/numeros-BSweXIhj.webp" width="780" height="1600" loading="lazy" alt="Pantalla Números: gasto en pesos y en dólares, gasoil, horas trabajadas y gasto por máquina."></div>
+    <article><div class="tel"><img src="./assets/numeros-C9Ix1r7t.webp" width="780" height="1600" loading="lazy" alt="Pantalla Números: gasto en pesos y en dólares, gasoil, horas trabajadas y gasto por máquina."></div>
       <h3>Ves cuánto cuesta cada hora</h3><p>Gasto por máquina y por mes, litros por hora y costo por hora. Pesos y dólares van por separado, y todo se baja a Excel.</p></article>
   </div>
   <p class="pie">Pantallas de la app con datos de ejemplo.</p>
 </section>
 
-<section class="banda honda">
+<section class="banda night">
   <div class="senal">
     <div><h2>En el lote no hay señal. Se anota igual.</h2>
       <p>La app abre y guarda sin internet. Cuando el teléfono vuelve a tener señal, lo anotado sube solo y aparece en tus otros dispositivos.</p>
@@ -154,14 +157,14 @@
   </div>
 </section>
 
-<section class="banda cierre">
+<section class="banda cierre night">
   <svg class="lote" viewBox="0 560 1440 340" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><use href="#campo"/><use href="#tractor" x="520"/></svg>
   <h2>Cargá tus máquinas y anotá lo primero que pase hoy</h2>
-  <p><a class="b lima" href="./app/#/crear">Crear mi cuenta</a></p>
+  <p><a class="b clave" href="./app/#/crear">Crear mi cuenta</a></p>
 </section>
 
 </main>
 
-<footer><a class="marca" href="./"><img src="./icono.svg" width="28" height="28" alt="">Mechagro</a><p>El historial de tu maquinaria, sin formularios.</p><p><a href="./app/" data-app>Entrar</a><a href="./app/#/crear">Crear cuenta</a></p></footer>
+<footer class="night"><a class="marca" href="./"><img src="./icono.svg" width="28" height="28" alt="">Mechagro</a><p>El historial de tu maquinaria, sin formularios.</p><p><a href="./app/" data-app>Entrar</a><a href="./app/#/crear">Crear cuenta</a></p></footer>
 </body>
 </html>

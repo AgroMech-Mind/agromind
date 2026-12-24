@@ -27,6 +27,21 @@ Tres ideas que conviene respetar:
 2. **Primero se guarda, después se sube.** La app escribe en el teléfono y sincroniza cuando puede. Los identificadores los pone el teléfono, por eso reenviar no duplica.
 3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
 
+## Logo y colores
+
+Los colores están en un solo lugar, `src/styles/base.css`, con un juego para el día y otro para la noche.
+
+| Color | Para qué |
+|---|---|
+| Pizarra `#182536` | Las barras, el tablero donde se anota y el fondo del logo, de día y de noche |
+| Gris frío `#F4F6F8` | El fondo de día. De noche es `#0D141D` |
+| Ámbar `#F28C0C` | Los botones clave y lo que está activo |
+| Amarillo y naranja | El mantenimiento que se acerca y el que ya venció |
+| Rojo | Las fallas |
+| Azul acero | Lo que no pide atención: enlaces, íconos y gráficos |
+
+El logo es `src/public/icono.svg`. Si cambia, `node scripts/iconos.mjs` rehace los íconos, y el dibujo se copia también a `Mark`, en `src/app/parts/icons.tsx`. `npm test` controla que todo se lea y que la marca sea la misma en todos lados.
+
 ## Trabajar en el código
 
 Hace falta Node 22 y, para la base local, Docker.

@@ -39,7 +39,7 @@ export function MachineScreen({ id }: { id: string }) {
     <>
       <a href="#/maquinas" className="crumb"><Icon name="back" size={18} />Máquinas</a>
       <header className="head"><div><h1>{machineName(m)}</h1><p className="mu">{[machineDetail(m), m.year].filter(Boolean).join(' · ')}</p></div><Badge tone={m.archived ? 'mu' : tone}>{m.archived ? 'Archivada' : label}</Badge></header>
-      <div className="card hero">
+      <div className="card hero night">
         <button type="button" className="hero-h" onClick={() => setSheet('horas')} disabled={m.archived}>
           <b>{h > 0 ? hours(h) : WITHOUT_METER.has(m.category) ? 'Sin horómetro' : 'Sin horas cargadas'}</b>
           <small>{use ? `Unas ${number(use)} horas por día en los últimos meses` : m.archived ? '' : h > 0 ? 'Tocá para actualizar' : 'Tocá para cargarlas'}</small>
