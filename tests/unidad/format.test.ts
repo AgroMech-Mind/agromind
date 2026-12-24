@@ -4,8 +4,8 @@ import { day, dueText, machineDetail, machineName, money } from '../../src/lib/f
 import { evento, maquina, plan } from './hechos';
 
 it('un interno de relleno no se muestra', () => {
-  const m = { category: 'Tractor', brand: 'Valtra', model: 'S 374', nickname: null, internal_code: '-' };
-  expect([machineName(m), machineDetail(m)]).toEqual(['Valtra S 374', 'Tractor']);
+  const m = { category: 'Tractor', brand: 'Valtra', model: 'S 394', nickname: null, internal_code: '-' };
+  expect([machineName(m), machineDetail(m)]).toEqual(['Valtra S 394', 'Tractor']);
   expect(machineDetail({ ...m, internal_code: 'TR-01' })).toBe('Tractor · TR-01');
   expect(machineName({ ...m, brand: '', model: '', internal_code: '—' })).toBe('Tractor');
 });

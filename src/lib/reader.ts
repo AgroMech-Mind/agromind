@@ -96,7 +96,7 @@ function matcher(m: ReaderMachine): Matcher {
 
   // «CR 7.90» se dice «la 790», «T7.190» se dicta «T7 190».
   for (const [letters, a, b] of dotted(m.model)) weak.push(name(`(?:${letters ? `${letters}\\s?|` : ''}${ARTICLE}\\s+)${a}[.\\s]?${b}`));
-  // «F-100» se dice «la F100», y «S 374», «la S374».
+  // «F-100» se dice «la F100», y «S 394», «la S394».
   for (const [, letters, digits] of plain(m.model).matchAll(/\b([a-z]{1,3})[\s-](\d{2,4})\b/g)) if (!LINKERS.has(letters!)) weak.push(name(`${letters}[\\s-]?${digits}`));
   for (const w of words(m.model)) {
     if (ALL_CATEGORY_WORDS.includes(w)) continue;
@@ -141,7 +141,7 @@ function mentionsIn(t: string, machines: ReaderMachine[]): Mention[] {
     else if (last && x.from < last.to) Object.assign(last, { to: Math.max(last.to, x.to), ids: [...new Set([...last.ids, ...x.ids])] });
     else out.push({ ...x });
   }
-  for (const x of out) { // «Puma 185», «S 374»: el resto del modelo también es parte del nombre
+  for (const x of out) { // «Puma 185», «S 394»: el resto del modelo también es parte del nombre
     const own = machines.filter((m) => x.ids.includes(m.id)).map(nameWords);
     for (let w = /^[\s.-]*([a-z0-9]+)/.exec(t.slice(x.to)); w && own.some((n) => n.has(w![1]!)); w = /^[\s.-]*([a-z0-9]+)/.exec(t.slice(x.to))) x.to += w[0].length;
   }

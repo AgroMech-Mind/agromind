@@ -314,16 +314,16 @@ describe('frases', () => {
   });
 
   it('una máquina que todavía no tiene horas', () => {
-    const nueva: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 374', internal_code: '-', hours: 0, nickname: null };
+    const nueva: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 394', internal_code: '-', hours: 0, nickname: null };
     expect(resumen('valtra 2350', null, [...flota, nueva])).toEqual(['m8|horas|h2350']);
-    expect(resumen('Valtra S 374 2350', null, [nueva])).toEqual(['m8|horas|h2350']);
+    expect(resumen('Valtra S 394 2350', null, [nueva])).toEqual(['m8|horas|h2350']);
     expect(resumen('cambié aceite a la valtra a las 2350', null, [...flota, nueva])).toEqual(['m8|mant|h2350']);
     expect(readPhrase('valtra 2350', [nueva]).events[0]!.doubt).toBe(false);
     expect(readPhrase('valtra 200', [nueva]).events[0]).toMatchObject({ type: 'horas', doubt: true });
   });
 
   it('un interno «-» no confunde a nadie', () => {
-    const valtra: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 374', internal_code: '-', hours: 0, nickname: null };
+    const valtra: ReaderMachine = { id: 'm8', category: 'Tractor', brand: 'Valtra', model: 'S 394', internal_code: '-', hours: 0, nickname: null };
     expect(resumen('El Puma no arranca - revisar batería', null, [...flota, valtra])).toEqual(['m3|falla|s3']);
     expect(resumen('la valtra pierde aceite', null, [...flota, valtra])).toEqual(['m8|falla|s2']);
   });
