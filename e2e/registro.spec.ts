@@ -17,6 +17,17 @@ test('si falta la máquina, se guarda igual y se completa con un toque', async (
   expect(await guardados()).toMatchObject([{ machine_id: c.rojo.id, type: 'falla', severity: 3 }]);
 });
 
+test('entre dos tractores se elige cuál con un toque, y el título no lo repite', async ({ page }) => {
+  await anotar(page, 'cambio de correa del tractor');
+  const t = page.getByRole('article').first();
+  await expect(t.getByText('Cambio de correa del tractor', { exact: true })).toBeVisible();
+  await expect(t.locator('.ask').getByRole('button')).toHaveText([/6155M/, /El Rojo/]); // los tractores, no las cinco máquinas
+  await t.getByRole('button', { name: 'El Rojo' }).click();
+  await expect(t.getByText('Cambio de correa', { exact: true })).toBeVisible();
+  await alDia(page);
+  expect(await guardados()).toMatchObject([{ machine_id: c.rojo.id, type: 'mant', title: 'Cambio de correa', doubt: false }]);
+});
+
 test('deshacer y recuperar', async ({ page }) => {
   await anotar(page, 'El Rojo pinchó una rueda');
   await page.getByRole('button', { name: 'Deshacer' }).click();

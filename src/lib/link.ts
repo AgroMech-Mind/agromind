@@ -10,7 +10,7 @@ import { plain } from './text';
 const FILLER = new Set(('cambi camb hice hici hizo hicie hicim reali compl gener motor siste maqui tract cosec sembr pulve fumig ferti tolva'
   + ' revis servi mante repar arreg soluc lista listo andan anda anduv quedo queda estab estan tiene tenia poner pusim nuevo nueva nuevos'
   + ' horas hora litro pesos dolar cada para pero porqu desde hasta sobre entre atras adela izqui derec lado mucho poco algo ayer manan lunes marte'
-  + ' mierc jueve viern sabad domin esta este esto esas esos toda todo todas todos falla rompi rotur rota roto parte resue termi').split(' '));
+  + ' mierc jueve viern sabad domin esta este esto esas esos toda todo todas todos falla rompi rotur rota roto parte resue termi vino mecan talle').split(' '));
 /** Se nombran tanto en una falla como en un service: por sí solas no alcanzan para unirlos. */
 const FLUIDS = new Set(['aceit', 'agua', 'gasoi', 'gas', 'oil', 'combu', 'liqui', 'refri', 'hidra', 'grasa', 'presi', 'tempe']);
 const LEAK = /^(pierd|perd|fuga|gote|chorre)/;
@@ -30,9 +30,14 @@ const same = (a: Set<string>, b: Set<string>): boolean => a.size === b.size && s
 
 const SERVICE = /\b(service|servis|servicio|mantenimiento general)\b/;
 const GREASE = /\b(engras[a-z]*|grasa)\b/;
-const REPLACE = /\b(cambi[a-z]*|reempla[a-z]*|renov[a-z]*|puse|pusimos|puso|pusieron|nuev[oa]s?)\b/;
+const REPLACE = /\b((re)?cambi[a-z]*|reempla[a-z]*|renov[a-z]*|puse|pusimos|puso|pusieron|nuev[oa]s?)\b/;
 const REPAIR = /\b(arregl[a-z]*|repar[a-z]*|solucion[a-z]*|sold[a-z]*|resolv[a-z]*|resuelt[oa]s?|cur[ea])\b/;
-const WORKING = /\b((ya|volvio a|quedo|esta) (anda|andar|andando|arranca|arrancar|funciona|funcionar|funcionando|bien|listo|lista))\b/;
+const WORKING = /\b((ya|volvio a|quedo|esta) (anda|andar|andando|arranca|arranco|arrancar|funciona|funciono|funcionar|funcionando|bien|listo|lista))\b/;
+/** Dice que la máquina volvió a andar: «ya anda», «quedó listo». «Todavía no quedó bien» no. */
+export function works(title: string): boolean {
+  const t = plain(title);
+  return WORKING.test(t) && !/\b(no|todavia|casi|falta|cuando|hasta)\b/.test(t);
+}
 
 export interface Link<T> { target: T; sure: boolean }
 
@@ -57,8 +62,8 @@ export function matchTask(title: string, tasks: readonly Task[]): Link<Task> | n
 
 /** La falla o el pendiente que resuelve este trabajo. */
 export function matchIssue(title: string, open: readonly LogEvent[]): Link<LogEvent> | null {
-  const t = plain(title), mine = parts(title);
-  const fixes = REPAIR.test(t) || REPLACE.test(t);
+  const t = plain(title), mine = parts(title), back = works(title);
+  const fixes = REPAIR.test(t) || REPLACE.test(t) || back;
   const found = open.map((e) => {
     const theirs = parts(e.title);
     return { target: e, strong: shares(mine.strong, theirs.strong), weak: shares(mine.weak, theirs.weak) };
@@ -67,7 +72,10 @@ export function matchIssue(title: string, open: readonly LogEvent[]): Link<LogEv
   if (best) return { target: best.target, sure: fixes && best.strong > 0 && best.strong !== second?.strong };
   // «Ya lo arreglé», sin decir qué, y hay una sola cosa abierta.
   const vague = !mine.strong.size && !mine.weak.size;
-  if (vague && open.length === 1 && (REPAIR.test(t) || WORKING.test(t))) return { target: open[0]!, sure: REPAIR.test(t) };
-  if (WORKING.test(t) && open.length === 1) return { target: open[0]!, sure: false };
-  return null;
+  if (vague && open.length === 1 && REPAIR.test(t)) return { target: open[0]!, sure: true };
+  if (!back) return null;
+  // «Ya anda», a secas: quedó resuelto lo que la tenía parada. Una pérdida puede seguir ahí, eso se pregunta.
+  const rest = parts(t.replace(WORKING, ' ')), stopped = open.filter((e) => e.type === 'falla' && e.severity === 3);
+  if (stopped.length === 1 && !rest.strong.size && !rest.weak.size) return { target: stopped[0]!, sure: true };
+  return open.length === 1 ? { target: open[0]!, sure: false } : null;
 }

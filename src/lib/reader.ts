@@ -5,6 +5,7 @@
  * Prefiere preguntar antes que adivinar: si no reconoce qué pasó propone lo más probable y marca `doubt`,
  * y si no sabe de qué máquina se habla deja `machine_id` en null con las candidatas.
  */
+import { BRAND_ALIAS, mend } from './hearing';
 import { WITHOUT_METER, type Currency, type LogType, type Machine } from './types';
 import { capitalize, parseNumber, plain, spokenNumbers, words } from './text';
 
@@ -52,12 +53,7 @@ const CATEGORY_WORDS: Record<string, string[]> = {
 };
 const ALL_CATEGORY_WORDS = Object.values(CATEGORY_WORDS).flat();
 
-/** Cómo se dicen las marcas en el campo. */
-const BRAND_ALIAS: Record<string, string> = {
-  deere: 'john|jhon|jon|deere|deer|jd', holland: 'holland|nh', massey: 'massey|masey|masei|mf', case: 'case|keis',
-  valtra: 'valtra|baltra', deutz: 'deutz|deuz', jacto: 'jacto|yacto',
-};
-const BRAND_NOISE = new Set(['generica', 'new', 'don', 'sin', 'marca']);
+const BRAND_NOISE = new Set(['generica', 'new', 'don', 'super', 'sin', 'marca']);
 
 /** Las partes de un modelo con punto: «CR 7.90» → cr, 7, 90. */
 const dotted = (model: string): string[][] => [...plain(model).matchAll(/([a-z]*)\s?(\d+)\.(\d{2,3})(?!\d)/g)].map((g) => g.slice(1));
@@ -160,7 +156,10 @@ function mentioned(text: string, machines: ReaderMachine[]): string[] {
 }
 
 /** Qué máquinas podrían ser las de una frase que no alcanza para saberlo. Vacío: puede ser cualquiera. */
-export const candidatesFor = (text: string, machines: ReaderMachine[]): string[] => mentioned(amounts(plain(text)).rest, machines);
+export const candidatesFor = (text: string, machines: ReaderMachine[]): string[] => mentioned(amounts(plain(mend(text, machines, allNames(machines)))).rest, machines);
+
+/** De las versiones que da el dictado, la más probable; si no nombra ninguna máquina, la primera que sí. */
+export const bestHeard = (versions: string[], machines: ReaderMachine[]): string => versions.find((x) => candidatesFor(x, machines).length) ?? versions[0]!;
 
 /** ¿El fragmento solo nombra una máquina? («y el Puma») */
 function onlyNames(t: string, machines: ReaderMachine[]): boolean {
@@ -263,15 +262,19 @@ function amounts(text: string, ctx: Context | null = null): Amounts {
 
 // ---------- Qué pasó ----------
 
-const PENDING = /\b(quedan? [\d.,]+ (horas?|hs|dias?) para|faltan? [\d.,]+ (horas?|hs|dias?) para|cambio [a-z ]*pendiente|hay que|habria que|(hace|haria) falta [a-z]+(ar|er|ir)|necesita|tengo que|tenemos que|toca|acordate|acordarme|recordar|pendiente|falta ([a-z]+(ar|er|ir)|grasa|service)|(esta|anda|quedo) para [a-z]+(ar|er|ir)(l[eao]s?)?|para (hacerle|cambiarle|hacer el)|(manana|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)) [a-z]+(ar|er|ir)(l[eao]s?)?)\b/;
+const PENDING = /\b(quedan? [\d.,]+ (horas?|hs|dias?) para|faltan? [\d.,]+ (horas?|hs|dias?) para|cambio [a-z ]*pendiente|hay que|habria que|(hace|haria) falta [a-z]+(ar|er|ir)|necesita|tengo que|tenemos que|toca|acordate|acordarme|recordar|recordame|agendar?|agendame|pendiente|falta ([a-z]+(ar|er|ir)|grasa|((el|un) )?(service|cambio|engrase))|(esta|anda|quedo) para [a-z]+(ar|er|ir)(l[eao]s?)?|para (hacerle|cambiarle|hacer el)|(manana|el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)) [a-z]+(ar|er|ir)(l[eao]s?)?)\b/;
 const LEAK = /\b(pierd[a-z]*|perd(io|iendo|ida)|fugas?|gote[a-z]*|chorre[a-z]*|larg(a|ando) (aceite|agua|liquido|gas ?oil))\b/;
 const FUEL = /\b(gas ?oil|combustible|nafta|diesel)\b/;
 const FILL = /\b(re)?(carg[a-z]*|llen[a-z]*|ech[a-z]*|puse|pusimos|puso|pusieron|meti|metimos|metio|agregue|agregamos|complete|completamos)\b/;
 const FLUID = /\b(aceite|refrigerante|agua|hidraulico|adblue|liquido|grasa)\b/;
 const SUPPLY = /\b(caldo|producto|glifosato|herbicida|insecticida|fungicida|fertilizante|urea|semillas?|grano)\b/;
-const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|(hice|hicimos|hizo|hicieron) la (vtv|rto)|(le|se|les) (la |lo |las |los )?cambio|cambio (el|la|los|las)|cambio de (aceite|filtros?|correas?|cubiertas?|bateria|rejas|cuchillas)|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?)|(puse|pusimos|puso)(?! en ))\b/;
-const FAILURE = /\b(romp[a-z]*|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
-const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|pas(e|amos|o) a buscar|llegaron|hect?areas|has|termin(e|o|amos|aron) (de |el |la |los |las )?(lotes?|campo|cuadro|potrero|siembra|cosecha|sembrar|cosechar|fumigar|pulverizar|arar))\b/;
+const MAINTENANCE = /\b(cambi(e|amos|aron|ado)|renov(e|amos|aron|o)|repus(e|o|imos|ieron)|soplete(e|amos|aron|o)|instal(e|amos|aron|o)|coloc(amos|aron|o)|coloque|mont(amos|aron)|aline(e|amos|aron|o|acion)|balance(e|amos|aron|o)|lav(e|amos|aron|ado)|lubri(que|camos|caron|co|cacion)|revis(e|amos|aron|ado)|cheque(e|amos|aron)|desarm(e|amos|aron)|enderec(e|zamos|zaron|zo)|enderezamos|emparch(e|amos|aron|o)|apret(e|amos|aron|o)|pint(e|amos|aron)|tir(e|amos|aron|o) grasa|rotacion de cubiertas|rot(e|amos|aron) las cubiertas|(hice|hicimos|hizo|hicieron) la (vtv|rto)|(le|se|les) (la |lo |las |los )?cambio|cambio (el|la|los|las)|cambio de (?!(marchas?|velocidad(es)?|primera|segunda|tercera|cuarta|quinta|sexta|lote|campo|cuadro|potrero|turno|tractor|maquina|planes|operario|chofer|tractorista|maquinista|cultivo|horario|rumbo)\b)[a-z]+|recambio|reparacion(es)?|revision|rectificacion|puesta a punto|engras[a-z]*|service|mantenimiento|arregl(e|amos|aron|o|ado)|repar(e|amos|aron|o|ado)|solucion[a-z]*|limpi(e|amos|aron|o|eza)|ajust(e|amos|aron|o)|reempla[a-z]*|sople|soplamos|calibr[a-z]*|regul(e|amos|aron|o)|purg[a-z]*|sold(e|amos|aron|o)|les? (hice|hicimos|hizo|hicieron) (el|la|los|las) (embragues?|motor|caja|frenos?|inyectores|bomba|tapa|juntas?|rulemanes|direccion|cubiertas?)|(puse|pusimos|puso|pusieron)(?! en ))\b/;
+/** «Cambio aceite y filtros», «hice la colocación de la bomba»: el trabajo dicho como título. «Cambio trabado» habla de las marchas. */
+const JOB = /(^|[,.;:]|\by )\s*(cambio (?!(de|del|no|se|que|y|en|a|al|por|con|para|muy|esta|anda|salta|patina|duro|trabado|roto|pendiente|primera|segunda|tercera|cuarta|quinta|sexta)\b)[a-z]{3,}|((le |les |se |se le )?(hice|hicimos|hizo|hicieron) )?((la|una) )?(instalacion|colocacion|regulacion|afinacion) )/;
+const GEARS = /\b(cajas?|palancas?|cables?|perillas?) de cambios?\b/g;
+const isWork = (t: string): boolean => MAINTENANCE.test(t.replace(GEARS, ' ')) || JOB.test(t);
+const FAILURE = /\b(romp[a-z]*|rob(aron|ado|ada)|titil[a-z]*|golpete[a-z]*|desinfl[a-z]*|descalibr[a-z]*|desaline[a-z]*|cortocircuito|(muerta|descargada|agotada)|sin bateria|(consum|gast)(e|a|iendo|ando) (mucho |mucha |un poco de |demasiad[oa] )?(aceite|agua|gas ?oil|combustible|de mas)|entro agua|tira (para|a) (un|el|la) (costado|lado|derecha|izquierda)|(corta|moj[oa]|aplica|siembra|ata|tira|trabaja|frena|carga|anda|funciona|[a-z]+(ando|iendo)) mal|faltan? (un|una|el|la|los|las|dos|tres|cuatro) [a-z]+|no (corta|ata|siembra|moja|marca|lee|agarra|cierra|abre|acelera|regula|quedan?)|se (me |le |nos )?(fue|vino|safo|zafo|pincho|corrio|bloqueo|clavo|recalento)|revent[a-z]*|fundi[a-z]*|tap(o|ada|ado|adas|ados)|clavad[oa]|ahog[a-z]*|agarrotad[oa]|flojo|floja|afloj[a-z]*|suelt[oa]|no da|no (quiso|quiere)|no larga|se (me |le |nos )?(salio|cayo|solto|trabo|corto|quedo|doblo|partio)|quedo sin|agua en el aceite|rot[oa]s?|rotura|quebr[a-z]*|partio|ruidos?|chirri[a-z]*|fall[a-z]*|no (me |se |le )?(arranc|and|funcion|levant|fren|carg|prend|enganch|tir|encend|enciend|gir|respond|baj|sub|dobl|entr)[a-z]*|anda (mal|raro)|humo|hume[a-z]*|(re)?cal[ie]*nt[a-z]*|temperatura|alarmas?|alerta|luz|testigos?|codigos?|error(es)?|pinch[a-z]*|parad[oa]|se (me |le |nos )?(paro|planto|apag[a-z]*|cort[a-z]*|trabo|traba|solto|salio)|no (quedo|quedaron|esta|estan|volvio|volvieron) (a )?(bien|list[oa]s?|del todo|(and|arranc|funcion)[a-z]+)|(esta|anda|quedo|se puso) (muy |re |medio )?dur[oa]|entra (aire|agua|tierra|polvo)|tirad[oa]|vibr[a-z]*|trabad[oa]|patin[a-z]*|desgast[a-z]*|gastad[oa]s?|fisur[a-z]*|golpe[a-z]*|choc(o|aron|amos|ado)|quem(o|a|ado|ada|aron)|olor|(sin|falta|poca|menos) (de )?(fuerza|potencia|presion|frenos?)|raro|tose|tosiendo|tiene juego)\b/;
+const UNEVENTFUL = /\b((anda|anduvo|quedo|esta|funciona|trabajo|viene|arranco) (muy |todo |re |de )*(bien|perfect[oa]|joya|barbaro|10|diez|nuevo|impecable)|(ya )?(esta|quedo) andando|(ya|volvio a|volvieron a) (anda[nr]?|arranc(o|a[nr]?)|funciona[nr]?)|(quedo|quedaron|esta|estan) list[oa]s?|cambio de (lote|campo|cuadro|potrero|turno|tractor|maquina)|no se (uso|movio|trabajo)|(traj|llev|vend|prest|devolv|guard|estacion)[a-z]*(e|o|amos|imos|aron|eron)|dej(e|o|amos) (el|la|en)|(uso|use|usamos|usaron|manejo|maneje) (el|la)|estuvo en|quedo en (el|la) (galpon|campo|lote|casa|monte)|(fumig|sembr|cosech|ar|enfard|rastr|pulveriz)(amos|aron)|consum[a-z]* [\d.,]+ ?(litros|lts|l)|parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*|compr(e|o|amos|aron)|pas(e|amos|o) a buscar|llegaron|hect?areas|has|termin(e|o|amos|aron) (de |el |la |los |las )?(lotes?|campo|cuadro|potrero|siembra|cosecha|sembrar|cosechar|fumigar|pulverizar|arar))\b/;
 const BUYING = /\b(compr(e|o|amos|aron)|repuestos?|mano de obra|nuev[oa]s?)\b/;
 /** En una camioneta o un camión, «180 mil» pueden ser kilómetros. */
 const VEHICLE = /\b(camionetas?|camion(es)?|chatas?|pick ?up|hilux|ranger|amarok|km|kilometros?)\b/;
@@ -293,10 +296,10 @@ function typeOf(t: string, a: Amounts): LogType | null {
     if ((/\btanques? llenos?\b/.test(t) || (FILL.test(t) && /\b(tanque|deposito)\b/.test(t))) && !other && !/\b(pulv|fumig)/.test(t)) return 'comb';
   }
   if (FILL.test(t) && FLUID.test(t) && !/\bno (me |se |le )?carg/.test(t)) return 'mant';
-  if (MAINTENANCE.test(t)) return 'mant';
+  if (isWork(t)) return 'mant';
   if (FAILURE.test(t.replace(/parad[oa]s? (por|x) [a-z ]*(lluvi|barro|agua|humedad)[a-z]*/g, ''))) return 'falla';
   if (a.reading != null || a.worked != null) return 'horas';
-  if (UNEVENTFUL.test(t) || (FILL.test(t) && SUPPLY.test(t))) return 'nota';
+  if (UNEVENTFUL.test(t) || (FILL.test(t) && SUPPLY.test(t)) || /^\s*(ya )?arranco\b/.test(t)) return 'nota';
   return null;
 }
 
@@ -306,6 +309,7 @@ function typeOf(t: string, a: Amounts): LogType | null {
  * El resto suele ser un problema, y conviene que se vea como falla abierta antes que perderse en una nota.
  */
 function guess(t: string, a: Amounts): LogType {
+  if (/^\s*(hola|buen[oa]?s?|gracias|chau|probando|prueba)\b/.test(t)) return 'nota';
   if (FUEL.test(t) || /^\s*(le )?(cargue|cargamos|llene|llenamos)\b/.test(t)) return 'comb';
   if (a.cost != null) return 'mant';
   if (/\bles? [a-z]{2,}(e|i|amos|imos|aron|ieron)\b/.test(t) && !/\bles? (falt|dobl|robo|choc)/.test(t)) return 'mant';
@@ -314,7 +318,7 @@ function guess(t: string, a: Amounts): LogType {
   return 'falla';
 }
 
-const CRITICAL = /\b(no (me )?(arranc|and|funcion|fren)[a-z]*|no (quiso|quiere) arrancar|se (paro|planto|apag[a-z]*)|parad[oa]|tirad[oa]|sin frenos?|romp[a-z]*|quebr[a-z]*|fundi[a-z]*|clavad[oa]|no da arranque|agua en el aceite|fuego|incendi[a-z]*|recal[ie]*nt[a-z]*|temperatura)\b/;
+const CRITICAL = /\b(no (me )?(arranc|and|funcion|fren)[a-z]*|no (quiso|quiere) arrancar|se (me |le |nos )?(paro|planto|apag[a-z]*)|parad[oa]|tirad[oa]|sin frenos?|romp[a-z]*|quebr[a-z]*|fundi[a-z]*|clavad[oa]|no da arranque|agua en el aceite|fuego|incendi[a-z]*|recal[ie]*nt[a-z]*|temperatura)\b/;
 const HIGH = /\b(pierd[a-z]*|perd[a-z]*|fugas?|larg(a|ando) (aceite|agua)|potencia|fuerza|presion|humo|hume[a-z]*|alarmas?|alerta|testigos?|luz|codigos?|vibr[a-z]*|patin[a-z]*|calient[a-z]*)\b/;
 const MILD = /\b(leve|poco|poquito|apenas|detalle|menor|a veces|de a ratos)\b/;
 export const severityOf = (text: string): number => {
@@ -373,6 +377,7 @@ function nameWords(m: ReaderMachine): Set<string> {
   return out;
 }
 const LINKERS = new Set(['el', 'la', 'al', 'a', 'del', 'de', 'en', 'con', 'para', 'lo']);
+const allNames = (machines: ReaderMachine[]): Set<string> => new Set(machines.flatMap((m) => [...nameWords(m)]));
 
 const UNIT_HOURS = '(?:horas?|hrs?|hs?)', COINS = '(?:pesos?|mangos|dolar(?:es)?|usd|us\\$|u\\$s|verdes)';
 const READING_END = new RegExp(`(?:^|[\\s,;:-]+)(?:(?:a las|con|tiene|tenia|en|y|en las|va por(?: las)?|marca|hoy|ya|(?:el )?(?:horometro|cuentahoras|reloj)(?: en| marca)?)\\s+)*(\\d[\\d.,]*)\\s*${UNIT_HOURS}?$`);
@@ -415,6 +420,20 @@ function titleOf(original: string, t: string, m: ReaderMachine | null, a: Amount
   }
   if (!/[a-z]{3}/.test(t.slice(i, j))) [i, j] = all;
   return capitalize(original.slice(i, j).slice(0, 200).trim());
+}
+
+/** El título de algo que se anotó sin saber de qué máquina era, cuando se la elige: «Cambio de embrague del tractor» → «Cambio de embrague». */
+export function retitle(title: string, m: ReaderMachine): string {
+  const t = plain(title);
+  return t.length === title.length ? titleOf(title, t, m, { reading: null, worked: null, liters: null, cost: null, currency: 'USD', rest: t }) : title;
+}
+
+/** Lo que se dice antes de empezar a contar, y al despedirse: «Hola, buen día…», «…, gracias». */
+const OPENING = /^(?:(?:hola+|che|bueno|buen dia|buenos dias|buenas(?: tardes| noches)?|eh+|em+|mechagro|(?:anota|registra)(?:me|lo)?(?: que)?|te (?:cuento|aviso|comento)(?: que)?)(?![a-z0-9])[\s,.;:!¡¿?-]*)+/;
+const CLOSING = /[\s,.;:!-]+(?:(?:muchas |mil )?gracias|nada mas|eso es todo)[\s.!]*$/;
+function bare(text: string): string {
+  const t = plain(text), from = OPENING.exec(t)?.[0].length ?? 0, to = CLOSING.exec(t)?.index ?? t.length;
+  return /[a-z]{4}|\d{2}/.test(t.slice(from, to)) ? text.slice(from, to) : text;
 }
 
 /** Una cifra suelta: no es parte de una fecha, un código ni un decimal. */
@@ -504,16 +523,17 @@ const add = (x: number | null, y: number | null) => (x == null ? y : y == null ?
 
 export function readPhrase(input: string, machines: ReaderMachine[], selected: string | null = null, now = new Date()): ReadResult {
   let original = input.normalize('NFC').trim();
-  const flat = plain(original);
-  if (flat.length !== original.length) original = flat;
-  const p = spokenNumbers(flat); // antes de cortar: «treinta y cinco» es un solo número
+  if (plain(original).length !== original.length) original = plain(original);
+  const names = allNames(machines);
+  original = mend(bare(original), machines, names);
+  const p = spokenNumbers(plain(original)); // antes de cortar: «treinta y cinco» es un solo número
 
   // Si se habla de gastar se decide con la frase entera: el monto suele quedar solo en su fragmento.
   const named = mentioned(amounts(p).rest, machines), known = named.length ? named : selected ? [selected] : machines.length === 1 ? [machines[0]!.id] : [];
   const about = known.length ? machines.filter((m) => known.includes(m.id)) : machines;
   const ctx: Context = {
-    about, names: new Set(machines.flatMap((m) => [...nameWords(m)])),
-    spends: (MAINTENANCE.test(p) || BUYING.test(p) || FUEL.test(p)) && !PENDING.test(p) && !VEHICLE.test(p) && !(known.length && about.some((m) => m.category === 'Otra')),
+    about, names,
+    spends: (isWork(p) || BUYING.test(p) || FUEL.test(p)) && !PENDING.test(p) && !VEHICLE.test(p) && !(known.length && about.some((m) => m.category === 'Otra')),
   };
 
   const look = (t: string) => {

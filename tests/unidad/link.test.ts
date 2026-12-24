@@ -51,3 +51,25 @@ describe('falla que se resuelve', () => {
     expect(f('Arreglé el asiento', fallas.slice(0, 1))).toBeNull();
   });
 });
+
+describe('volvió a andar', () => {
+  const parada = evento(m, '2026-12-01', { type: 'falla', title: 'Se rompió el embrague', severity: 3 }), leve = evento(m, '2026-12-02', { type: 'falla', title: 'Pierde aceite', severity: 2 });
+  it('a secas, cierra lo que la tenía parada; una pérdida puede seguir ahí', () => {
+    for (const x of ['Ya anda', 'Quedó listo', 'Volvió a arrancar', 'Ya funciona', 'Vino el mecánico y ya anda']) expect(f(x, [parada, leve]), x).toBe('Se rompió el embrague');
+    expect(f('Ya anda', [leve])).toBe('Pierde aceite?');
+    expect(f('Ya anda', [parada, { ...parada, id: 'otra', title: 'Se paró' }])).toBeNull();
+  });
+  it('si dice qué parte, es la de esa parte', () => {
+    const aire = evento(m, '2026-12-03', { type: 'falla', title: 'No le anda el aire acondicionado', severity: 1 });
+    expect(f('Ya anda el aire', [parada, aire])).toBe('No le anda el aire acondicionado');
+    expect(f('El asiento quedó listo', [parada])).toBe('Se rompió el embrague?');
+  });
+  it('lo que todavía no anda no cierra nada', () => {
+    for (const x of ['No quedó listo', 'Todavía no quedó bien', 'Casi listo', 'Falta poco, cuando quede listo aviso']) expect(f(x, [parada]), x).toBeNull();
+  });
+  it('un cambio dicho como título también arregla', () => {
+    expect(f('Cambio de embrague', [parada, leve])).toBe('Se rompió el embrague');
+    expect(f('Recambio del embrague', [parada, leve])).toBe('Se rompió el embrague');
+    expect(f('Reparación del embrague', [parada, leve])).toBe('Se rompió el embrague');
+  });
+});

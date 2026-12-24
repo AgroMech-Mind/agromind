@@ -1,6 +1,6 @@
 /** La página: la prueba usa el mismo lector de frases que la app. */
 import { amountsOf, machineName } from '../lib/format';
-import { readPhrase, type ReaderMachine } from '../lib/reader';
+import { bestHeard, readPhrase, type ReaderMachine } from '../lib/reader';
 import { SEVERITY, TYPE_LABEL } from '../lib/types';
 import { canListen, listen, type Listening } from '../app/speech';
 
@@ -68,7 +68,7 @@ if (canListen()) {
       ear = null; mic.classList.remove('oye');
       notice.textContent = t ? '' : problem ?? 'No te escuché. Probá de nuevo, un poco más cerca.';
       if (t) { box.value = t; show(); }
-    });
+    }, (versions) => bestHeard(versions, fleet));
     mic.classList.toggle('oye', ear !== null);
   });
 }

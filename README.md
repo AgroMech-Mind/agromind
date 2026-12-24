@@ -25,7 +25,7 @@ Tres ideas que conviene respetar:
 
 1. **Todo es un evento.** Cada cosa que pasa es una fila en `events` y nunca se borra, se anula. Las horas, los vencimientos y los gastos se calculan a partir de ahí, así corregir o deshacer deja siempre las cuentas bien.
 2. **Primero se guarda, después se sube.** La app escribe en el teléfono y sincroniza cuando puede. Los identificadores los pone el teléfono, por eso reenviar no duplica.
-3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
+3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Si el dictado escribe mal una marca («Pawn» por Pauny), `src/lib/hearing.ts` la reconoce por cómo suena, solo entre las máquinas del campo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
 
 ## Logo y colores
 

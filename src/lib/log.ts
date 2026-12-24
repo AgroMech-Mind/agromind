@@ -5,8 +5,8 @@
 import type { Change, Data } from '../data/store';
 import type { Interpretation } from '../data/sync';
 import { machineHours, plausibleReading } from './derive';
-import { matchIssue, matchTask } from './link';
-import { readPhrase, severityOf } from './reader';
+import { matchIssue, matchTask, works } from './link';
+import { readPhrase, retitle, severityOf, type ReadEvent } from './reader';
 import type { Entry, LogEvent, LogType, Machine, Source, Task } from './types';
 import type { View } from './view';
 
@@ -50,6 +50,28 @@ export function suggestions(v: View, e: LogEvent): { task: Task | null; issue: L
   return { task: task?.target ?? null, issue: issue?.target ?? null };
 }
 
+/** Sin decir cuál, se habla de algo reciente. */
+const RECENT = 30 * 864e5;
+
+/** De qué máquina se habla cuando solo se cuenta el arreglo: «cambio de embrague del tractor», y uno solo tenía roto el embrague. */
+function repaired(v: View, read: readonly ReadEvent[], now: Date): string | null {
+  const found = new Set<string>();
+  for (const e of read) {
+    if (e.machine_id) continue;
+    if (e.type !== 'mant' && !(e.type === 'nota' && works(e.title))) return null;
+    const issue = matchIssue(e.title, v.issues.filter((i) => i.machine_id && (e.candidates.length ? e.candidates.includes(i.machine_id) : i.type === 'falla' && +now - Date.parse(i.occurred_at) < RECENT)));
+    if (!issue?.sure) return null;
+    found.add(issue.target.machine_id!);
+  }
+  return found.size === 1 ? [...found][0]! : null;
+}
+
+/** «Ya anda»: si algo la tenía parada, es el arreglo de eso. */
+function backToWork(v: View, d: EventFields): EventFields {
+  const issue = d.type === 'nota' && d.machine_id && works(d.title) ? matchIssue(d.title, openOf(v, d.machine_id)) : null;
+  return issue?.sure ? { ...d, type: 'mant', resolves_id: issue.target.id } : d;
+}
+
 export interface CaptureInput {
   text: string;
   source: Source;
@@ -62,7 +84,8 @@ export interface Capture { entry: Entry; events: LogEvent[]; clear: boolean; cha
 
 export function capture(v: View, org: string, input: CaptureInput): Capture {
   const now = input.now ?? new Date(), text = input.text.trim().slice(0, 2000), photos = (input.photos ?? []).slice(0, 6), machine = input.machine ?? null;
-  const read = readPhrase(text, v.machines.map((m) => ({ ...m, hours: v.hours.get(m.id) ?? 0 })), machine, now);
+  const machines = v.machines.map((m) => ({ ...m, hours: v.hours.get(m.id) ?? 0 })), first = readPhrase(text, machines, machine, now);
+  const own = machine ?? repaired(v, first.events, now), read = own === machine ? first : readPhrase(text, machines, own, now);
   const when = read.when ?? now, id = uuid();
   const entry: Entry = {
     id, org_id: org, text, source: input.source, photos: photos.map((_, i) => `${org}/${id}/${i}.jpg`),
@@ -73,7 +96,7 @@ export function capture(v: View, org: string, input: CaptureInput): Capture {
   // Un arreglo puede cerrar lo que se cuenta en la misma frase, pero dos trabajos no cumplen el mismo service.
   const used = new Set<string>();
   const events = drafts.map((d) => {
-    const e = settle(v, newEvent(org, now, when, { ...d, entry_id: id }));
+    const e = settle(v, newEvent(org, now, when, { ...backToWork(v, d), entry_id: id }));
     const once = (x: string | null) => { if (!x || used.has(x)) return null; used.add(x); return x; };
     return { ...e, task_id: once(e.task_id), resolves_id: once(e.resolves_id) };
   });
@@ -113,6 +136,8 @@ export function correct(v: View, e: LogEvent, patch: Partial<LogEvent>): Change[
     if (patch.type !== 'mant') { next.task_id = null; next.resolves_id = null; }
   }
   if (patch.title !== undefined) next.title = patch.title.trim().slice(0, 300) || e.title;
+  // «Cambio de embrague del tractor»: al elegir cuál, el título no necesita repetirlo.
+  else if (patch.machine_id && !e.machine_id && e.reader !== 'persona') next.title = retitle(e.title, v.data.machines.get(patch.machine_id)!);
   const relink = (patch.machine_id !== undefined && patch.machine_id !== e.machine_id) || (patch.type !== undefined && patch.type !== e.type);
   // Si la persona escribió el número a mano, se le cree.
   if (patch.reading !== undefined && patch.reading_ok === undefined) next.reading_ok = true;

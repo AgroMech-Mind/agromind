@@ -114,6 +114,51 @@ describe('lo que se resuelve solo', () => {
   });
 });
 
+describe('de qué máquina se habla', () => {
+  const pauny = maquina({ brand: 'Pauny', model: 'EVO 280' }), fendt = maquina({ brand: 'Fendt', model: '818' }), tolva = maquina({ brand: 'Akron', model: '', category: 'Tolva' });
+  const rota = evento(pauny, '2026-12-20', { type: 'falla', title: 'Se rompió el embrague', severity: 3 }), machines = [fendt, pauny, tolva];
+  const de = (text: string, events: LogEvent[] = [rota], x: object = {}) => anota(mundo({ machines, events }), text, x).events.map((e) => ({ machine: e.machine_id, type: e.type, title: e.title, resuelve: e.resolves_id }));
+  const arreglo = (title: string) => [{ machine: pauny.id, type: 'mant', title, resuelve: rota.id }];
+
+  it('hay dos tractores, pero uno solo tenía roto el embrague', () => {
+    expect(de('cambio de embrague del tractor')).toEqual(arreglo('Cambio de embrague'));
+    expect(de('se arregló el embrague')).toEqual(arreglo('Se arregló el embrague'));
+    expect(de('ya anda el tractor')).toEqual(arreglo('Ya anda'));
+  });
+  it('lo que oyó mal el dictado queda como se dijo, y se lee bien', () => {
+    const c = anota(mundo({ machines, events: [rota] }), 'Le cambié el embrague al Pawn', { source: 'voz' });
+    expect(c.entry.text).toBe('Le cambié el embrague al Pawn');
+    expect(c.events).toMatchObject([{ machine_id: pauny.id, title: 'Le cambié el embrague', resolves_id: rota.id }]);
+  });
+  it('si puede ser cualquiera, pregunta', () => {
+    const otra = evento(fendt, '2026-12-19', { type: 'falla', title: 'Vibra el embrague', severity: 2 });
+    expect(de('cambio de embrague del tractor', [rota, otra])).toMatchObject([{ machine: null, resuelve: null }]);
+    expect(de('cambio de correa del tractor')).toMatchObject([{ machine: null }]);
+    expect(de('cambio de embrague de la tolva')).toMatchObject([{ machine: tolva.id, resuelve: null }]);
+    expect(de('se rompió el embrague del tractor')).toMatchObject([{ machine: null, type: 'falla' }]);
+  });
+  it('sin nombrar nada, una falla vieja no alcanza', () => {
+    const vieja = { ...rota, occurred_at: '2026-09-01T12:00:00.000Z' };
+    expect(de('se arregló el embrague', [vieja])).toMatchObject([{ machine: null }]);
+    expect(de('se arregló el embrague del tractor', [vieja])).toMatchObject([{ machine: pauny.id, resuelve: vieja.id }]);
+  });
+  it('la máquina elegida en pantalla manda', () => {
+    expect(de('se arregló el embrague', [rota], { machine: fendt.id })).toMatchObject([{ machine: fendt.id, resuelve: null }]);
+  });
+  it('«ya anda» con algo leve abierto se anota, y pregunta', () => {
+    const leve = evento(pauny, '2026-12-20', { type: 'falla', title: 'Pierde aceite', severity: 2 }), v = mundo({ machines, events: [leve] }), c = anota(v, 'ya anda el pauny');
+    expect(c.events).toMatchObject([{ type: 'nota', title: 'Ya anda', resolves_id: null }]);
+    expect(suggestions(despues(v, c.changes), c.events[0]!).issue?.id).toBe(leve.id);
+  });
+  it('al elegirla, el título no la repite', () => {
+    const v = mundo({ machines }), c = anota(v, 'cambio de correa del tractor'), d = despues(v, c.changes), e = c.events[0]!;
+    expect(e).toMatchObject({ machine_id: null, title: 'Cambio de correa del tractor' });
+    expect(correct(d, e, { machine_id: fendt.id })).toMatchObject([{ patch: { machine_id: fendt.id, title: 'Cambio de correa' } }]);
+    // Lo que escribió la persona no se toca.
+    expect(correct(d, { ...e, reader: 'persona' }, { machine_id: fendt.id })[0]).not.toHaveProperty('patch.title');
+  });
+});
+
 describe('corregir', () => {
   it('cambiar el tipo ajusta la gravedad y suelta lo que ya no corresponde', () => {
     const service = plan(jd, { title: 'Service', due_hours: 4850, every_hours: 250 }), v = mundo({ tasks: [service] });

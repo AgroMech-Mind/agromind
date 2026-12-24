@@ -24,15 +24,22 @@ const REASON: Record<string, string> = {
 
 export interface Listening { stop(): void; cancel(): void }
 
-/** Escucha hasta que la persona deja de hablar. `done` recibe todo lo dicho, o el motivo si no se pudo. */
-export function listen(partial: (text: string) => void, done: (text: string, problem: string | null) => void): Listening | null {
+/**
+ * Escucha hasta que la persona deja de hablar. `done` recibe todo lo dicho, o el motivo si no se pudo.
+ * El teléfono puede dar varias versiones de lo que oyó, de la más a la menos probable: `pick` elige.
+ */
+export function listen(partial: (text: string) => void, done: (text: string, problem: string | null) => void, pick: (versions: string[]) => string = (v) => v[0]!): Listening | null {
   const Class = find();
   if (!Class) return null;
   const r = new Class();
   let text = '', problem: string | null = null, finished = false;
   const finish = (cancelled = false) => { if (finished) return; finished = true; if (!cancelled) done(text.trim(), text.trim() ? null : problem); };
-  r.lang = 'es-AR'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 1;
-  r.onresult = (e) => { text = Array.from(e.results).map((x) => x[0]!.transcript).join(' '); partial(text); };
+  r.lang = 'es-AR'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 5;
+  r.onresult = (e) => {
+    const parts = Array.from(e.results), version = (k: number) => parts.map((x) => (x[k] ?? x[0]!).transcript).join(' ');
+    text = parts.every((x) => x.isFinal) ? pick(Array.from({ length: Math.max(1, ...parts.map((x) => x.length)) }, (_, k) => version(k))) : version(0);
+    partial(text);
+  };
   r.onerror = (e) => { if (e.error !== 'aborted') problem = REASON[e.error] ?? 'No te escuché. Probá de nuevo, un poco más cerca.'; };
   r.onend = () => finish();
   try { r.start(); } catch { return null; }

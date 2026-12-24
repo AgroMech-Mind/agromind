@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { amountsOf, hours, machineName, toMachine } from '../../lib/format';
 import { capture, shortcuts, tap, type Shortcut } from '../../lib/log';
+import { bestHeard } from '../../lib/reader';
 import type { Machine, Source } from '../../lib/types';
 import { useApp } from '../context';
 import { EntryCard, EventBlock, Timeline } from '../parts/event';
@@ -66,7 +67,7 @@ export function LogScreen({ hidden }: { hidden: boolean }) {
       ear.current = null; setHearing(null);
       if (heard) void submit([before, heard].filter(Boolean).join('. '), 'voz');
       else { setHint(problem ?? 'No te escuché. Probá de nuevo, un poco más cerca.'); if (problem) box.current?.focus(); }
-    });
+    }, (versions) => (machine ? versions[0]! : bestHeard(versions, view.machines)));
     if (ear.current) setHearing({ partial: '' }); else { setHint('Usá el micrófono del teclado.'); box.current?.focus(); }
   }
   const cancel = () => { ear.current?.cancel(); ear.current = null; setHearing(null); };
