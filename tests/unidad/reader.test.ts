@@ -108,6 +108,24 @@ const FRASES: [string, string | null, string[]][] = [
   ['cargué 180 litros al 6155 y cambié aceite y filtros al T7', null, ['m1|comb|l180', 'm2|mant|']],
   ['engrasé el 6155 y revisé el nivel y el puma no arranca', null, ['m1|mant|', 'm3|falla|s3']],
   ['engrasé el 6155 y revisé el nivel del puma', null, ['m1|mant|', 'm3|mant|']],
+  // Una cifra suelta es de lo que se venía contando, no de la máquina que se nombra después
+  ['el Puma pierde aceite por el retén, 6130 horas y al 6155 le cargué 180 litros', null, ['m3|falla|h6130 s2', 'm1|comb|l180']],
+  ['cargué gasoil al 6155, 200 litros y al T7 le cargué 150 litros', null, ['m1|comb|l200', 'm2|comb|l150']],
+  ['cargué gasoil al 6155, 200 litros y 150 al T7', null, ['m1|comb|l200', 'm2|comb|l150']],
+  ['le cambié el aceite al 6155, 180 mil pesos y engrasé el T7', null, ['m1|mant|p180000', 'm2|mant|']],
+  ['le cambié el aceite al 6155 180 mil pesos cargué 150 litros al T7', null, ['m1|mant|p180000', 'm2|comb|l150']],
+  ['le cambié el aceite al 6155, 180 mil pesos en repuestos y engrasé el T7', null, ['m1|mant|p180000', 'm2|mant|']],
+  ['al Puma le hice el service, 6125 horas, 250 mil pesos y engrasé la pulverizadora', null, ['m3|mant|h6125 p250000', 'm6|mant|']],
+  ['el 6155 se paró, 4824 y la pulverizadora pierde caldo, 1853', null, ['m1|falla|h4824 s3', 'm6|falla|h1853 s2']],
+  ['el Puma pierde aceite, lo lleva Juan al taller y al 6155 le cargué 180 litros', null, ['m3|falla|s2', 'm1|comb|l180']],
+  ['cargué gasoil al 6155, 200', null, ['m1|comb|l200']],
+  // …salvo que por el horómetro solo pueda ser de la otra, o que no complete nada
+  ['el Puma no arranca, 5315 horas y al T7 le cargué 150 litros', null, ['m3|falla|s3', 'm2|comb|h5315 l150']],
+  ['engrasé el Puma, 200 litros y filtros al 6155', null, ['m3|mant|', 'm1|comb|l200']],
+  // Con una máquina elegida, lo que se dice antes de nombrar a otra es de la elegida
+  ['pierde aceite y al 6155 le cargué 180 litros', 'm3', ['m3|falla|s2', 'm1|comb|l180']],
+  ['pierde aceite, 6130 horas, al 6155 le cargué 180 litros', 'm3', ['m3|falla|h6130 s2', 'm1|comb|l180']],
+  ['cambié el aceite y los filtros al 6155', 'm3', ['m1|mant|']],
   // Arreglar una pérdida no es una falla nueva
   ['arreglé la pérdida de aceite del Puma', null, ['m3|mant|']],
   ['el Puma quedó arreglado de la pérdida', null, ['m3|mant|']],
@@ -395,4 +413,20 @@ describe('el título', () => {
     expect(titulos('cargué 180 litros al 6155, 200 al Puma')).toEqual(['Cargué 180 litros', 'Carga de gasoil']);
     expect(titulos('cambié aceite al 6155 a las 4830 y al Puma a las 6130')).toEqual(['Cambié aceite', 'Cambié aceite']);
   });
+});
+
+it('las horas, la plata y los litros quedan en la máquina de la que se hablaba', () => {
+  const al = (c: string) => c.replace(/^el /, 'al ').replace(/^la /, 'a la ');
+  const maquinas = [['el 6155', 'm1', 4824], ['el Puma', 'm3', 6124], ['la pulverizadora', 'm6', 1854]] as const, mal: string[] = [];
+  for (const [c, i, h] of maquinas) for (const [d, j] of maquinas) if (i !== j) {
+    const antes = [[`${c} pierde aceite por el retén`, `${h} horas`, 'h'], [`le cambié el aceite ${al(c)}`, 'gasté 180 mil', 'p'], [`${al(c)} le hice el service`, `${h} horas, 180 mil pesos`, 'hp'], [`cargué gasoil ${al(c)}`, '200 litros', 'l']] as const;
+    const despues = [`${al(d)} le cargué 150 litros`, `le cargué 150 litros ${al(d)}`, `${d} no arranca`, `cambié los filtros ${al(d)}`];
+    for (const [q, cifra, que] of antes) for (const r of despues) for (const coma of [', ', ' ']) for (const s of [' y ', ', ', ' además ', '. ', ' ']) {
+      const t = `${q}${coma}${cifra}${s}${r}`, e = readPhrase(t, flota).events, [a, b] = e;
+      const bien = e.length === 2 && a!.machine_id === i && b!.machine_id === j && b!.reading == null && b!.cost == null && (b!.liters ?? 150) === 150
+        && a!.reading === (que.includes('h') ? h : null) && a!.cost === (que.includes('p') ? 180000 : null) && a!.liters === (que.includes('l') ? 200 : null);
+      if (!bien) mal.push(t);
+    }
+  }
+  expect(mal).toEqual([]);
 });

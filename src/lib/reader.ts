@@ -438,6 +438,11 @@ function loneFigure(t: string, rest: string, names: Set<string>, about: ReaderMa
 const justNames = (rest: string, machines: ReaderMachine[]): boolean =>
   onlyNames(rest.replace(LOOSE, '$1').replace(/\b(hoy|ayer|tiene|marca|va|por|con|otros|hizo|trabajo)\b/g, ' '), machines);
 
+/** Lo que acompaña a una cifra sin contar nada nuevo: «salió 180 mil en total», «iba por las 6352». */
+const AROUND = /\b(me|nos|que|sali[oe]|costo|pague|pagamos|gaste|gastamos|gasto|cobro|cobraron|son|fueron|unos|como|factura|total|importe|todo|y|ya|iba|tenia|horometro|cuentahoras|reloj|repuestos|mano de obra|materiales|flete|iva)\b/g;
+/** «6352 horas», «salió 180 mil», «200 litros»: solo cifras, que completan lo que se venía contando. */
+const onlyFigures = (t: string, rest: string, machines: ReaderMachine[]): boolean => /\d/.test(t) && justNames(rest.replace(AROUND, ' '), machines);
+
 /**
  * Un número suelto cerca de la última lectura es el horómetro: «puma 6130», «…a las 6130», «…, 6130».
  * Si la frase ya cuenta otra cosa, tiene que estar donde se dicen las horas: «rodamiento 6205» no es una lectura.
@@ -462,6 +467,13 @@ function looseReading(t: string, rest: string, m: ReaderMachine, strict: boolean
 // ---------- La frase completa ----------
 
 type Span = [number, number];
+/** Acá empieza a contarse otra cosa, aunque no haya coma ni «y»: «…180 mil pesos | le cargué 150 litros al T7». */
+const DEED = new RegExp('\\s(?=(?:(?:le|les|lo|la|los|las|me|nos|ya|hoy|ayer)\\s+)*(?:(?:puse|pusimos)\\s+\\d|(?:cargue|cargamos|cambie|cambiamos|engrase|engrasamos|hice|hicimos|arregle|arreglamos|repare|reparamos'
+  + '|revise|revisamos|limpie|limpiamos|compre|compramos|ajuste|ajustamos|complete|completamos|llene|llenamos|eche|echamos|agregue|agregamos|saque|sacamos|lleve|llevamos|lave|lavamos|soplete|sopleteamos'
+  + '|instale|instalamos|coloque|colocamos|renove|renovamos|solde|soldamos|tape|tapamos)\\b))', 'g');
+/** Con esto no termina nada: se corta antes. */
+const DANGLING = /\s(?:y|e|pero|ademas|tambien|despues|luego|le|les|lo|la|los|las|me|nos|ya|hoy|ayer)$/;
+const cutsIn = (t: string, ...where: RegExp[]): number[] => where.flatMap((r) => [...t.matchAll(r)].map((x) => x.index)).filter((at) => !DANGLING.test(t.slice(0, at)));
 const CONNECTOR = /\s(?:y|e|pero|ademas|tambien|despues|luego)(?=\s)/g, CONNECTOR_NEXT = new RegExp(CONNECTOR.source), CONNECTOR_FIRST = /^\s*(?:y|e|pero|ademas|tambien|despues|luego)(?=\s)/;
 
 interface Group {
@@ -481,6 +493,12 @@ function repeats(prev: Group, t: string, a: Amounts, type: LogType | null, figur
   }
   return prev.type === 'mant' && /^\s*(al?|en)\s/.test(t);
 }
+
+/** ¿Le faltaba esta cifra a lo que se venía contando? */
+const lacks = (g: Group, a: Amounts): boolean =>
+  a.liters != null ? g.a.liters == null && (g.type === 'comb' || g.nameOnly)
+    : a.cost != null ? g.a.cost == null && g.type !== 'horas'
+      : a.worked != null ? g.a.worked == null : g.a.reading == null;
 
 const add = (x: number | null, y: number | null) => (x == null ? y : y == null ? x : x + y);
 
@@ -520,16 +538,18 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     const { a, type, figure } = look(t);
     return !!type || (justNames(a.rest, machines) && (figure != null || [...t.matchAll(LOOSE)].filter((x) => !isName(x[2]!, ctx.names)).length === 1));
   };
+  /** Dónde empieza lo que nombra a una máquina, con su «al» o «el». */
+  const startOf = (t: string, x: Mention): number => t.slice(0, x.from).replace(/(?:\b(?:a|al|de|del|en|el|la|los|las)\s+)+$/, '').length;
   const nextMachine = (t: string): number | null => {
     const found = mentionsIn(amounts(t, ctx).rest, machines), article = (x: Mention) => new RegExp(`^${ARTICLE}\\b`).exec(t.slice(x.from))?.[0] ?? lastWord(t.slice(0, x.from));
     for (const [k, b] of found.entries()) {
       const a = found[k - 1];
       if (!a || !apart(a, b)) continue;
-      const before = t.slice(0, b.from).replace(/(?:\b(?:a|al|de|del|en|el|la|los|las)\s+)+$/, '').length;
-      const joints = [...t.slice(a.to, before).matchAll(CONNECTOR)].map((x) => a.to + x.index), rest = CONNECTOR_NEXT.exec(t.slice(b.to));
+      const before = startOf(t, b);
+      const joints = cutsIn(t.slice(0, before), CONNECTOR, DEED).filter((x) => x >= a.to).sort((x, y) => y - x), rest = CONNECTOR_NEXT.exec(t.slice(b.to));
       const end = rest ? b.to + rest.index : t.length;
       // El corte más cercano a la otra máquina que deje algo dicho de los dos lados.
-      for (const cut of [before, ...joints.reverse(), a.to]) if (cut >= a.to && says(t.slice(0, cut)) && says(t.slice(cut, end).replace(CONNECTOR_FIRST, ''))) return cut;
+      for (const cut of [before, ...joints, a.to]) if (cut >= a.to && says(t.slice(0, cut)) && says(t.slice(cut, end).replace(CONNECTOR_FIRST, ''))) return cut;
       // «Engrasé el 6155 el Puma y el Massey»: una lista.
       if (!t.slice(a.to, before).trim() && article(a) === article(b) && says(t.slice(0, a.to)) && onlyNames(t.slice(a.to).split(CONNECTOR)[0]!, machines)) return a.to;
     }
@@ -540,19 +560,55 @@ export function readPhrase(input: string, machines: ReaderMachine[], selected: s
     const [from, to] = clauses[k]!, cut = nextMachine(p.slice(from, to));
     if (cut != null) clauses.splice(k, 1, [from, from + cut], [from + cut, to]);
   }
+  /** «Al 6155 le cargué 180 litros» empieza otro tema. «El 6155 quedó joya» cierra lo que se venía contando. */
+  const opens = (t: string): boolean => {
+    const x = mentionsIn(amounts(t, ctx).rest, machines)[0];
+    return !!x && !t.slice(0, startOf(t, x)).replace(/\b(hoy|ayer|ahora|recien|para)\b/g, '').trim() && (says(t) || look(t).a.cost != null) && !/\bqued(o|aron)\b/.test(t);
+  };
+  /** «…, 6352 horas al 6155 le cargué 180», «…, 6352 horas le cargué 180 al 6155»: la cifra del principio va aparte. */
+  const afterFigure = (t: string): number => {
+    const x = mentionsIn(amounts(t, ctx).rest, machines)[0];
+    if (!x) return 0;
+    return [startOf(t, x), ...cutsIn(t, DEED).filter((at) => at <= x.from)].find((at) => {
+      const head = t.slice(0, at), next = at ? look(t.slice(at)).type : null;
+      return next && next !== 'horas' && onlyFigures(head, amounts(head, ctx).rest, machines);
+    }) ?? 0;
+  };
   // «Cambié aceite y filtros al Puma»: si la oración nombra una sola máquina, vale también para lo que va antes del «y».
+  // Pero en «…, 6352 horas y al 6155 le cargué 180», lo de antes del «y» (`before`) no es del 6155.
   const cuts = clauses.flatMap((c) => {
     const { rest } = amounts(p.slice(...c), ctx), whose = twoMachines(mentionsIn(rest, machines)) ? [] : mentioned(rest, machines);
-    return pieces(c, CONNECTOR).map(([from, to]) => ({ from, to, whose }));
+    const parts = pieces(c, CONNECTOR).flatMap(([from, to]): Span[] => { const cut = afterFigure(p.slice(from, to)); return cut ? [[from, from + cut], [from + cut, to]] : [[from, to]]; });
+    const other = parts.findIndex((x) => opens(p.slice(...x)));
+    return parts.map(([from, to], k) => ({ from, to, whose, before: k < other && parts[k + 1]![0] > to }));
   });
+  // Con una máquina elegida, «pierde aceite y al 6155 le cargué 180»: lo primero es de la elegida.
+  const first = selected ? cuts.findIndex(({ from, to }) => look(p.slice(from, to)).ids.length) : -1;
+  const lead = first > 0 && opens(p.slice(cuts[first]!.from, cuts[first]!.to)) ? first : 0;
+  /** Cuánto le falta a su última lectura para llegar a esta. Infinito: no puede ser la suya, o está lejos. */
+  const gap = (v: number, ids: string[]): number => Math.min(...machines.filter((m) => ids.includes(m.id)).map((m) => (nearReading(v, m) ? v - m.hours : Infinity)));
 
   // 2. Los fragmentos que hablan de lo mismo se juntan en un hecho.
   const groups: Group[] = [];
   let g: Group | null = null;
-  for (const { from, to, whose } of cuts) {
+  /** ¿Este fragmento, que no nombra máquina, sigue con la anterior y no con la que se nombra después? */
+  const goesBack = (prev: Group, t: string, a: Amounts, whose: string[], before: boolean): boolean => {
+    if (!prev.ids.length || !whose.length || whose.some((k) => prev.ids.includes(k))) return false;
+    const figures = onlyFigures(t, a.rest, machines);
+    if (!before && !(figures && lacks(prev, a))) return false;
+    const loose = figures && a.liters == null ? [...a.rest.matchAll(LOOSE)] : [], v = a.reading ?? (loose.length === 1 ? parseNumber(loose[0]![2]!) : null);
+    if (v == null || gap(v, whose) === Infinity) return true;
+    // El horómetro no vuelve atrás: si solo puede ser de la otra máquina, es de esa. Y sin un «y» que las separe, de la más cercana.
+    return before ? machines.some((m) => prev.ids.includes(m.id) && v >= m.hours) : gap(v, prev.ids) <= gap(v, whose);
+  };
+  for (const [k, { from, to, whose, before }] of cuts.entries()) {
     const t = p.slice(from, to);
     if (!/[a-z0-9]/.test(t)) continue;
-    const { a, ids: own, type, figure } = look(t), ids = own.length ? own : whose, empty = !type && a.cost == null, nameOnly = empty && onlyNames(t, machines);
+    const { a, ids: own, type, figure } = look(t), last = groups.at(-1);
+    // «Cargué gasoil al 6155, 200»: son los litros.
+    if (last?.type === 'comb' && last.a.liters == null && a.liters == null && figure != null && figure >= 5 && figure <= 3000 && onlyFigures(t, a.rest, machines)) a.liters = figure;
+    const ids = own.length ? own : k < lead ? [selected!] : last && goesBack(last, t, a, whose, before) ? last.ids : whose;
+    const empty = !type && a.cost == null, nameOnly = empty && onlyNames(t, machines);
     const open = (use: string[], like?: Group) => { g = { from, to, type: like ? like.type : type, ids: use, also: [], a, nameOnly, like }; groups.push(g); };
     if (!g) { open(ids); continue; }
     const prev: Group = g;
