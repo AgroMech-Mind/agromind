@@ -20,7 +20,7 @@ test('sin señal abre, anota con foto y no pierde nada; cuando vuelve la señal,
   await page.reload();
   await expect(page.getByRole('button', { name: /No arranca/ })).toBeVisible();
   await ir(page, 'Atender');
-  await expect(page.getByRole('button', { name: /No arranca.*hoy/ })).toBeVisible();
+  await expect(page.getByRole('article').filter({ hasText: /No arranca.*El Rojo.*hoy · 1 foto/ })).toBeVisible();
   expect((await c.db.from('events').select('id').neq('type', 'registro')).data).toHaveLength(0);
 
   await context.setOffline(false);

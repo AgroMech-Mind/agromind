@@ -84,7 +84,7 @@ export const typeTone = (e: Pick<LogEvent, 'type' | 'severity'>): string => (e.t
 export const TypeIcon = ({ e }: { e: Pick<LogEvent, 'type' | 'severity'> }) => <span className={`ti ${typeTone(e)}`}><Icon name={TYPE_ICON[e.type]} /></span>;
 export const typeText = (e: Pick<LogEvent, 'type' | 'severity'>): string =>
   (e.type === 'falla' && e.severity != null ? `Falla ${SEVERITY[e.severity]!.toLowerCase()}` : TYPE_LABEL[e.type]);
-export const Badge = ({ tone, children }: { tone: string; children: ReactNode }) => <span className={`badge ${tone}`}>{children}</span>;
+export const Badge = ({ tone, icon, children }: { tone: string; icon?: IconName; children: ReactNode }) => <span className={`badge ${tone}`}>{icon && <Icon name={icon} />}{children}</span>;
 
 export function Amounts({ e }: { e: LogEvent }) {
   const list = amountsOf(e);

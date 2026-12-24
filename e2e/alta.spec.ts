@@ -25,7 +25,7 @@ test('de cero a la primera falla anotada, y se ve en otro teléfono @computadora
   const otro = await browser.newContext(), p2 = await otro.newPage();
   await entrar(p2, email);
   await ir(p2, 'Atender');
-  await expect(p2.getByRole('button', { name: /Pierde aceite por el cárter.*hoy/ })).toBeVisible();
+  await expect(p2.getByRole('article').filter({ hasText: /Pierde aceite por el cárter.*John Deere 6155M.*Alta.*hoy/ })).toBeVisible();
   await ir(p2, 'Máquinas');
   await expect(p2.getByRole('link', { name: /John Deere 6155M.*4\.830/ })).toBeVisible();
   await otro.close();

@@ -66,8 +66,11 @@ export interface TaskStatus {
   daysLeft: number | null;
   /** Días que faltan para llegar a las horas, al ritmo actual. */
   estimate: number | null;
-  state: 'hecho' | 'vencido' | 'pronto' | 'al-dia';
+  state: (typeof STATES)[number];
+  /** Qué manda cuando vence por horas y por fecha: lo que está más apurado. */
+  by: 'horas' | 'fecha';
 }
+const STATES = ['vencido', 'pronto', 'al-dia', 'hecho'] as const;
 
 export function taskStatus(task: Task, m: Machine, events: readonly LogEvent[], now: Date, use = dailyUse(m, events, +now)): TaskStatus {
   const done = events.filter((e) => e.task_id === task.id && !e.voided_at).sort(byNewest);
@@ -83,11 +86,10 @@ export function taskStatus(task: Task, m: Machine, events: readonly LogEvent[], 
   const daysLeft = dueDate == null ? null : daysUntil(dueDate, now);
   const soonHours = Math.min(50, task.every_hours ? Number(task.every_hours) * 0.2 : 50);
   const soonDays = Math.min(15, task.every_days ? task.every_days * 0.25 : 15);
-  const state = hoursLeft == null && daysLeft == null ? 'hecho'
-    : (hoursLeft != null && hoursLeft <= 0) || (daysLeft != null && daysLeft < 0) ? 'vencido'
-    : (hoursLeft != null && hoursLeft <= soonHours) || (daysLeft != null && daysLeft <= soonDays) ? 'pronto' : 'al-dia';
+  const byHours = hoursLeft == null ? 3 : hoursLeft <= 0 ? 0 : hoursLeft <= soonHours ? 1 : 2;
+  const byDate = daysLeft == null ? 3 : daysLeft < 0 ? 0 : daysLeft <= soonDays ? 1 : 2;
   return {
-    task, last, dueHours, dueDate, hoursLeft, daysLeft, state,
+    task, last, dueHours, dueDate, hoursLeft, daysLeft, state: STATES[Math.min(byHours, byDate)]!, by: byDate < byHours ? 'fecha' : 'horas',
     estimate: hoursLeft != null && hoursLeft > 0 && use ? Math.round(hoursLeft / use) : null,
   };
 }

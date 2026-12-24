@@ -1,5 +1,5 @@
 import type { Currency, LogEvent, Machine } from './types';
-import { dateKey } from './derive';
+import { dateKey, type TaskStatus } from './derive';
 
 const N0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 const N1 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
@@ -39,8 +39,9 @@ export function day(value: string | Date, now = new Date()): string {
   if (key === dateKey(now)) return 'Hoy';
   const y = new Date(now); y.setDate(y.getDate() - 1);
   if (key === dateKey(y)) return 'Ayer';
-  const near = Math.abs(+now - +d) < 6 * 864e5;
-  return `${near ? `${WEEKDAY[d.getDay()]} ` : ''}${d.getDate()} ${MONTH[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
+  const days = Math.abs(+now - +d) / 864e5;
+  // El año sólo hace falta cuando es otro y queda lejos: en Nochebuena, «2 ene» se entiende solo.
+  return `${days < 6 ? `${WEEKDAY[d.getDay()]} ` : ''}${d.getDate()} ${MONTH[d.getMonth()]}${d.getFullYear() === now.getFullYear() || days < 60 ? '' : ` ${d.getFullYear()}`}`;
 }
 export const time = (value: string | Date): string => {
   const d = parse(value);
@@ -54,6 +55,16 @@ export function ago(value: string | Date, now = new Date()): string {
   if (days === 1) return 'ayer';
   if (days < 60) return `hace ${days} días`;
   return `hace ${plural(Math.round(days / 30), 'mes', 'meses')}`;
+}
+
+/** Cómo viene un mantenimiento: lo que manda, para la etiqueta, y lo demás, para leer al lado. */
+export function dueText(t: TaskStatus, now = new Date()): { main: string; rest: string } {
+  const h = t.hoursLeft, d = t.daysLeft;
+  const byHours = h == null ? [] : h < 0 ? [`Pasado por ${hours(-h)}`] : h === 0 ? ['Toca ahora']
+    : [`${h === 1 ? 'Falta' : 'Faltan'} ${hours(h)}`, t.estimate ? `${t.estimate === 1 ? 'un día' : `unos ${plural(t.estimate, 'día')}`} a este ritmo` : ''];
+  const byDate = d == null ? [] : d < 0 ? [`Venció ${ago(t.dueDate!, now)}`] : d === 0 ? ['Vence hoy'] : d === 1 ? ['Vence mañana'] : [`Vence en ${d} días`, day(t.dueDate!, now)];
+  const [[main = '', detail], [other, more]] = t.by === 'horas' ? [byHours, byDate] : [byDate, byHours];
+  return { main, rest: [detail, more ? `${other} (${more})` : other].filter(Boolean).join(' · ') };
 }
 
 /** Cantidades de un evento, para mostrar juntas: «4.830 h · 200 L · US$ 420». */

@@ -48,6 +48,15 @@ describe('mantenimiento programado', () => {
     expect(de(plan(m, { due_date: '2026-12-21' }))).toEqual(['vencido', null, '2026-12-21', null, -1]);
     expect(de(plan(m, { due_date: '2027-03-01' }))[0]).toBe('al-dia');
   });
+  it('por horas y por fecha a la vez, manda lo que está más apurado', () => {
+    const manda = (due_hours: number, due_date: string) => { const s = taskStatus(plan(m, { due_hours, due_date }), m, e, ahora); return [s.state, s.by]; };
+    expect(manda(1400, '2027-03-01')).toEqual(['vencido', 'horas']);
+    expect(manda(1700, '2026-12-10')).toEqual(['vencido', 'fecha']);
+    expect(manda(1450, '2026-12-10')).toEqual(['vencido', 'fecha']);
+    expect(manda(1450, '2027-03-01')).toEqual(['pronto', 'horas']);
+    expect(manda(1700, '2026-12-30')).toEqual(['pronto', 'fecha']);
+    expect(manda(1700, '2027-03-01')).toEqual(['al-dia', 'horas']);
+  });
   it('al hacerlo, el siguiente se cuenta desde las horas de ese día', () => {
     const t = plan(m, { due_hours: 1200, every_hours: 250 });
     const hecho = evento(m, '2026-10-05', { type: 'mant', task_id: t.id });

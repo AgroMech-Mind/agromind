@@ -1,12 +1,13 @@
 /** Para atender: lo que está roto, lo que vence y lo que quedó pendiente. Cada cosa se cierra con un toque. */
-import { ago, day, hours, machineName, plural } from '../../lib/format';
+import { useId } from 'react';
+import { ago, dueText, machineName, plural } from '../../lib/format';
 import { resolve, voidEvent } from '../../lib/log';
 import type { TaskStatus } from '../../lib/derive';
-import type { LogEvent } from '../../lib/types';
+import { SEVERITY, type LogEvent, type Machine } from '../../lib/types';
 import { useApp } from '../context';
 import { EventBlock } from '../parts/event';
-import { Icon } from '../parts/icons';
-import { Badge, Button, Empty, Section, TypeIcon, typeText, typeTone, useOnce } from '../parts/kit';
+import type { IconName } from '../parts/icons';
+import { Badge, Button, Empty, Section, typeTone, useOnce } from '../parts/kit';
 import { go } from '../router';
 
 /** Cierra algo y deja a mano agregar el costo o deshacer. */
@@ -23,41 +24,44 @@ export function useResolve(): (target: Parameters<typeof resolve>[2], text: stri
   });
 }
 
-export function dueText(t: TaskStatus, now: Date): string {
-  const parts: string[] = [];
-  if (t.hoursLeft != null) parts.push(t.hoursLeft <= 0 ? (t.hoursLeft === 0 ? 'Toca ahora' : `Pasado por ${hours(-t.hoursLeft)}`) : `Faltan ${hours(t.hoursLeft)}${t.estimate != null && t.estimate > 0 ? `, unos ${plural(t.estimate, 'día')} a este ritmo` : ''}`);
-  if (t.daysLeft != null) parts.push(t.daysLeft < 0 ? `Venció ${ago(t.dueDate!, now)}` : t.daysLeft === 0 ? 'Vence hoy' : t.daysLeft === 1 ? 'Vence mañana' : `Vence en ${t.daysLeft} días (${day(t.dueDate!, now)})`);
-  return parts.join(' · ');
+interface ItemProps {
+  title: string; machine?: Machine | false; badge?: { tone: string; icon?: IconName; text: string } | false; note: string;
+  onOpen: () => void; action: string; onDone: () => void;
 }
-
-export function IssueCard({ e, showMachine = true }: { e: LogEvent; showMachine?: boolean }) {
-  const { view, edit } = useApp(), close = useResolve(), m = e.machine_id ? view.data.machines.get(e.machine_id) : undefined;
-  const photos = e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length : 0;
+/** Una cosa para atender: qué es a todo el ancho, y abajo de qué máquina y cómo viene. Se abre tocándola en cualquier parte y se cierra con el botón. */
+function Item({ title, machine, badge, note, onOpen, action, onDone }: ItemProps) {
+  const id = useId();
   return (
     <article className="card item">
-      <button type="button" className="item-t" onClick={() => edit(e)}>
-        <TypeIcon e={e} />
-        <span><b>{e.title}</b><small>{showMachine && m && `${machineName(m)} · `}{ago(e.occurred_at, view.now)}{photos ? ` · ${plural(photos, 'foto')}` : ''}</small></span>
-        <Badge tone={typeTone(e)}>{typeText(e).replace('Falla ', '')}</Badge>
-      </button>
-      <Button kind="soft" icon="check" onClick={() => void close({ issue: e }, e.type === 'falla' ? 'Falla resuelta' : 'Pendiente hecho')}>{e.type === 'falla' ? 'Resuelta' : 'Hecho'}</Button>
+      <button type="button" className="item-t" aria-describedby={id} onClick={onOpen}><b>{title}</b></button>
+      <p className="item-m" id={id}>
+        {machine && <span>{machineName(machine)}</span>}
+        <small>{badge && <Badge tone={badge.tone} icon={badge.icon}>{badge.text}</Badge>}{note && <span>{note}</span>}</small>
+      </p>
+      <Button kind="soft" icon="check" aria-label={`${action}: ${title}`} onClick={onDone}>{action}</Button>
     </article>
   );
 }
 
-const TONE = { vencido: 'av', pronto: 'wn', 'al-dia': 'ok', hecho: 'mu' } as const;
-export function TaskCard({ t, showMachine = true, onEdit }: { t: TaskStatus; showMachine?: boolean; onEdit?: () => void }) {
-  const { view } = useApp(), close = useResolve(), m = view.data.machines.get(t.task.machine_id);
-  const inner = <>
-    <span className={`ti ${TONE[t.state]}`}><Icon name={t.dueHours != null ? 'clock' : 'calendar'} /></span>
-    <span><b>{t.task.title}</b><small>{showMachine && m && `${machineName(m)} · `}{dueText(t, view.now)}</small></span>
-    {t.state !== 'al-dia' && <Badge tone={TONE[t.state]}>{t.state === 'vencido' ? 'Vencido' : 'Pronto'}</Badge>}
-  </>;
+export function IssueCard({ e, showMachine = true }: { e: LogEvent; showMachine?: boolean }) {
+  const { view, edit } = useApp(), close = useResolve(), failure = e.type === 'falla';
+  const photos = e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length : 0;
+  // Adentro de la máquina, fallas y pendientes van en la misma lista y hay que distinguirlos.
+  const badge = failure ? e.severity != null && { tone: typeTone(e), icon: 'alert' as const, text: SEVERITY[e.severity]! } : !showMachine && { tone: 'wn', icon: 'flag' as const, text: 'Pendiente' };
   return (
-    <article className="card item">
-      <button type="button" className="item-t" onClick={() => (onEdit ? onEdit() : go(`maquinas/${t.task.machine_id}`))}>{inner}</button>
-      <Button kind="soft" icon="check" onClick={() => void close({ task: t.task }, `${t.task.title}: hecho`)}>Hecho</Button>
-    </article>
+    <Item title={e.title} machine={showMachine && e.machine_id ? view.data.machines.get(e.machine_id) : false} badge={badge}
+      note={[ago(e.occurred_at, view.now), photos ? plural(photos, 'foto') : ''].filter(Boolean).join(' · ')} onOpen={() => edit(e)}
+      action={failure ? 'Resuelta' : 'Hecho'} onDone={() => void close({ issue: e }, failure ? 'Falla resuelta' : 'Pendiente hecho')} />
+  );
+}
+
+export function TaskCard({ t, showMachine = true, onEdit }: { t: TaskStatus; showMachine?: boolean; onEdit?: () => void }) {
+  const { view } = useApp(), close = useResolve(), { main, rest } = dueText(t, view.now);
+  const tone = t.state === 'vencido' ? 'av' : t.state === 'pronto' && 'wn';
+  return (
+    <Item title={t.task.title} machine={showMachine && view.data.machines.get(t.task.machine_id)}
+      badge={tone && { tone, text: main }} note={tone ? rest : [main, rest].filter(Boolean).join(' · ')}
+      onOpen={() => (onEdit ? onEdit() : go(`maquinas/${t.task.machine_id}`))} action="Hecho" onDone={() => void close({ task: t.task }, `${t.task.title}: hecho`)} />
   );
 }
 
