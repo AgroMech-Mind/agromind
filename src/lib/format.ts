@@ -32,7 +32,7 @@ export function machineDetail(m: Pick<Machine, 'nickname' | 'brand' | 'model' | 
 
 const MONTH = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const two = (n: number): string => String(n).padStart(2, '0');
-const parse = (d: string | Date): Date => {
+export const parse = (d: string | Date): Date => {
   if (d instanceof Date) return d;
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); // una fecha sola es local, no UTC
   return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(d);
@@ -59,10 +59,11 @@ export function ago(value: string | Date, now = new Date()): string {
 }
 
 /** Cuándo toca: el día en que vence o, si es por horas, cerca de cuándo se llega a este ritmo. Pasado por horas no tiene fecha. */
-export function dueOn(t: TaskStatus, now = new Date()): { date: string; about: boolean } | null {
-  if (t.by === 'fecha' && t.dueDate) return { date: date(t.dueDate), about: false };
-  if (t.estimate != null) return { date: date(addDays(now, t.estimate)), about: true };
-  return t.dueDate && t.hoursLeft == null ? { date: date(t.dueDate), about: false } : null;
+export function dueOn(t: TaskStatus, now = new Date()): { day: Date; date: string; about: boolean } | null {
+  const on = (day: Date, about = false) => ({ day, date: date(day), about });
+  if (t.by === 'fecha' && t.dueDate) return on(parse(t.dueDate));
+  if (t.estimate != null) return on(addDays(now, t.estimate), true);
+  return t.dueDate && t.hoursLeft == null ? on(parse(t.dueDate)) : null;
 }
 /** Cómo viene un mantenimiento: lo que manda, para la etiqueta, y lo demás, para leer al lado. */
 export function dueText(t: TaskStatus, now = new Date()): { main: string; rest: string } {
@@ -81,6 +82,10 @@ export function dueCell(t: TaskStatus, now = new Date()): [string, string] {
   if (!on) return ['Sin fecha', 'depende del uso'];
   return [on.date, on.about ? 'aproximado' : t.daysLeft! < 0 ? 'vencido' : t.daysLeft === 0 ? 'hoy' : t.daysLeft === 1 ? 'mañana' : `en ${t.daysLeft} días`];
 }
+
+/** Cada cuánto se repite: «cada 250 h o cada 180 días». */
+export const everyText = ({ task, unit }: TaskStatus): string =>
+  [task.every_hours && `cada ${meter(Number(task.every_hours), unit)}`, task.every_days && `cada ${plural(task.every_days, 'día')}`].filter(Boolean).join(' o ');
 
 /** Con lugar para dos columnas: en una cuándo toca, en la otra cuánto falta. `also` es lo que se cumple si no pasa antes lo primero. */
 export function dueWide(t: TaskStatus, now = new Date()): { when: string; note: string; left: string; also: string } {

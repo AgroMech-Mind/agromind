@@ -109,7 +109,7 @@ test('las planillas entran enteras en cualquier pantalla: nada se corre ni se co
     return {
       corrida: document.documentElement.scrollWidth - innerWidth, partidas: [...partidas],
       cortadas: [...document.querySelectorAll('.pl')].filter((p) => p.scrollWidth > p.clientWidth + 1).map((p) => p.querySelector('caption')!.textContent),
-      encimadas: [...document.querySelectorAll('.pl td, .pl th')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent),
+      encimadas: [...document.querySelectorAll('.pl td, .pl th, .home button')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent),
     };
   });
   const pantallas = [['maquinas', 'Máquinas'], [`maquinas/${c.rojo.id}`, 'El Rojo'], [`maquinas/${c.cosechadora.id}`, 'New Holland CR 7.90'], ['atender', 'Para atender'], ['registrar', 'Registrar'], ['numeros', 'Números']] as const;
@@ -127,6 +127,47 @@ test('las planillas entran enteras en cualquier pantalla: nada se corre ni se co
       }
     }
   }
+});
+
+test('el Excel de todo el campo se baja desde el inicio; en un iPhone con la app instalada, se elige qué hacer con él', async ({ page }) => {
+  // Ahí una descarga puede dejar la pantalla sin forma de volver, así que se abre el menú de compartir.
+  type Prueba = { instalada: boolean; fallas: string[]; compartidos: string[] };
+  await page.addInitScript(() => {
+    const w = Object.assign(window as unknown as Prueba, { instalada: false, fallas: [], compartidos: [] });
+    Object.defineProperty(navigator, 'standalone', { get: () => w.instalada });
+    navigator.canShare = (d) => d?.files?.length === 1;
+    navigator.share = async (d) => { w.compartidos.push(d!.files![0]!.name); const x = w.fallas.shift(); if (x) throw new DOMException(x, x); };
+  });
+  const c = await campo('La Paz'), nombre = `mechagro-la-paz-${hace(0).replaceAll('/', '-')}.xlsx`;
+  await entrar(page, c.email);
+  const boton = page.getByRole('button', { name: 'Excel' }), aviso = page.getByRole('button', { name: 'Guardar o mandar' });
+  const tocar = async (instalada: boolean, ...fallas: string[]) => { await mirar(page); await page.evaluate((x) => { Object.assign(window, x); }, { instalada, fallas }); await boton.click(); };
+  const comparte = (veces: number) => expect.poll(() => page.evaluate(() => (window as unknown as Prueba).compartidos)).toEqual(Array.from({ length: veces }, () => nombre));
+
+  let baja = page.waitForEvent('download');
+  await tocar(false);
+  expect((await baja).suggestedFilename()).toBe(nombre);
+  await comparte(0);
+
+  let bajadas = 0;
+  page.on('download', () => { bajadas++; });
+  await tocar(true);
+  await comparte(1);
+  // Si cierra el menú sin elegir nada, no pasa nada más.
+  await tocar(true, 'AbortError');
+  await comparte(2);
+  // El menú se abre solo enseguida de un toque: si el archivo tardó más, se pide otro.
+  await tocar(true, 'NotAllowedError');
+  await aviso.click();
+  await comparte(4);
+  await expect(boton).toBeEnabled();
+  expect(bajadas).toBe(0);
+  // Y si ni así se puede, se baja.
+  await page.reload();
+  baja = page.waitForEvent('download');
+  await tocar(true, 'NotAllowedError', 'NotAllowedError');
+  await aviso.click();
+  expect((await baja).suggestedFilename()).toBe(nombre);
 });
 
 test('una camioneta va en kilómetros desde que se carga', async ({ page }) => {

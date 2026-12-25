@@ -1,13 +1,10 @@
 /** Las máquinas de un vistazo: un dibujo por tipo, para encontrarlas sin leer. */
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { machineName } from '../../lib/format';
-import { inOrder } from '../../lib/sheet';
+import { STATE, inOrder } from '../../lib/sheet';
 import type { CATEGORIES, Machine } from '../../lib/types';
 import { useApp } from '../context';
 import { Chip } from './kit';
-
-/** Cómo está una máquina: su color, cómo se dice y cómo se dice de varias. */
-export const STATE = { critica: ['er', 'Falla crítica', 'Con falla crítica'], revisar: ['wn', 'Para revisar', 'Para revisar'], operativa: ['ok', 'Operativa', 'Operativas'] } as const;
 
 type Category = (typeof CATEGORIES)[number];
 

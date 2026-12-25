@@ -1,6 +1,7 @@
 /** Los colores: que todo se lea, de día y de noche, y que la marca sea la misma en todos lados. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PAPER } from '../../src/lib/workbook';
 
 const file = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const css = file('src/styles/base.css');
@@ -36,6 +37,7 @@ describe('los colores', () => {
     const short = PAIRS.map(([a, b, min]) => ({ par: `${a} sobre ${b}`, da: Math.round(contrast(t[a]!, t[b]!) * 100) / 100, min })).filter((x) => x.da < x.min);
     expect(short).toEqual([]);
   });
+  it('en el Excel son los de la app, de día', () => expect(PAPER).toEqual(Object.fromEntries(Object.keys(PAPER).map((k) => [k, day[k]]))));
   it('se leen sobre las barras pizarra', () => {
     for (const [name, min] of [['tx', 7], ['mu', 4.5], ['ac', 4.5], ['wn', 4.5], ['er', 4.5], ['bc', 3]] as const) expect(contrast(night[name]!, day['deep']!), name).toBeGreaterThanOrEqual(min);
   });

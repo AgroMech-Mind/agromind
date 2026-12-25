@@ -1,16 +1,15 @@
 /** El historial de una máquina, en una planilla: una hoja por tema, con sus totales y todo separado por mes. */
 import { useMemo, useState, type ReactNode } from 'react';
-import { download, historyCsv, fileName } from '../../lib/csv';
 import { ago, date, liters, machineName, money, number, plural } from '../../lib/format';
-import { METER, typeLabel, unitOf } from '../../lib/meter';
-import { block, blocks, finds, historyOf, inSheet, type Block, type Row, type SheetKind } from '../../lib/sheet';
+import { typeLabel, unitOf } from '../../lib/meter';
+import { block, blocks, finds, historyOf, inSheet, missing, photosOf, severityTone, titleOf, typeTone, type Block, type Row, type SheetKind } from '../../lib/sheet';
 import { SEVERITY, type Currency, type LogEvent, type LogType, type Machine } from '../../lib/types';
-import type { View } from '../../lib/view';
 import { useApp } from '../context';
+import { downloadExcel } from '../excel';
 import { NARROW, PHONE, TABLET, WIDE, useRoom } from '../room';
 import { Grid, type Col } from './grid';
 import { Icon } from './icons';
-import { Badge, Button, Chip, Section, TypeIcon, severityTone, typeTone } from './kit';
+import { AsyncButton, Badge, Button, Chip, Section, TypeIcon } from './kit';
 
 /** Con pocos renglones está todo abierto; con muchos, los últimos meses. */
 const FEW = 20, FIRST = 10;
@@ -21,13 +20,8 @@ const SHEETS: [SheetKind, string, LogType][] = [['todo', 'Todo', 'falla'], ['rot
 export const cash = (c: Record<Currency, number>): ReactNode => (['ARS', 'USD'] as const).filter((k) => c[k] > 0).map((k) => <span key={k} className="cash">{money(c[k], k)}</span>);
 const costOf = (e: LogEvent): ReactNode => (e.cost != null && Number(e.cost) > 0 ? money(Number(e.cost), e.currency) : null);
 
-/** Lo que falta decir de un registro para que la planilla esté completa. */
-export function missing(v: View, e: LogEvent, km: boolean): string | null {
-  return e.doubt || !e.machine_id || v.unclear.has(e.id) ? 'Falta completar' : e.reading_ok ? null : `Revisar ${km ? 'los kilómetros' : 'las horas'}`;
-}
-
 export function History({ m }: { m: Machine }) {
-  const app = useApp(), { view, profile } = app, room = useRoom(), u = unitOf(m), km = u === 'km', meterName = km ? 'Km' : 'Horas';
+  const app = useApp(), { view } = app, room = useRoom(), u = unitOf(m), km = u === 'km', meterName = km ? 'Km' : 'Horas';
   const [chosen, setChosen] = useState<SheetKind>('todo'), [q, setQ] = useState(''), [moved, setMoved] = useState<Record<string, boolean>>({});
   const rows = useMemo(() => historyOf(view, m), [view, m]);
   const sheets = SHEETS.map(([kind, name, type]) => ({ kind, name: kind === 'uso' ? meterName : name, type, n: rows.filter((r) => inSheet(r, kind)).length })).filter((s) => s.n > 0 || s.kind === 'todo');
@@ -36,8 +30,6 @@ export function History({ m }: { m: Machine }) {
   const groups = useMemo(() => blocks(list), [list]);
 
   const phone = room < TABLET, usage = (r: Row) => [marked(r) && <span key="u">{figure(r)}</span>, r.e.liters != null && <span key="l">{liters(Number(r.e.liters))}</span>].filter(Boolean);
-  const photos = (e: LogEvent) => (e.entry_id ? view.data.entries.get(e.entry_id)?.photos.length ?? 0 : 0);
-  const title = (e: LogEvent) => (e.type === 'horas' && e.title === METER[u].worked && e.reading != null ? METER[u].reading : e.title);
   /** Lo que marcaba o lo que sumó: solo lo anotado, sin inventar lecturas. */
   const marked = (r: Row) => (r.e.reading != null ? <span className={r.e.reading_ok ? undefined : 'off'}>{number(Number(r.e.reading))}</span> : r.e.worked != null ? `+${number(Number(r.e.worked))}` : null);
   const figure = (r: Row) => <>{marked(r)}{'\u00a0'}{u}</>, grew = ({ grew: n }: Row) => n != null && n !== 0 && `${n > 0 ? '+' : ''}${number(n)}`, added = (b: Block) => b.grew > 0 && `+${number(b.grew)}`;
@@ -49,10 +41,10 @@ export function History({ m }: { m: Machine }) {
     if (of) return <small>{of.type === 'falla' ? 'Arregla' : 'Cumple'}: {of.title} ({date(of.occurred_at)})</small>;
     return task ? <small>{task.title === e.title ? 'Programado' : `Programado: ${task.title}`}</small> : null;
   };
-  const extra = (e: LogEvent) => { const flag = missing(view, e, km), n = photos(e); return <>{n > 0 && <small>{plural(n, 'foto')}</small>}{flag && <small className="wn">{flag}</small>}</>; };
+  const extra = (e: LogEvent) => { const flag = missing(view, e, u), n = photosOf(view, e); return <>{n > 0 && <small>{plural(n, 'foto')}</small>}{flag && <small className="wn">{flag}</small>}</>; };
   /** En el teléfono, lo que marcaba y los litros van abajo de lo que pasó. */
   const beside = (r: Row) => { const list = usage(r); return phone && list.length > 0 && <small className="line">{list}</small>; };
-  const open = (e: LogEvent, below?: ReactNode) => <><button type="button" className="open">{title(e)}</button>{below}{extra(e)}</>;
+  const open = (e: LogEvent, below?: ReactNode) => <><button type="button" className="open">{titleOf(e, u)}</button>{below}{extra(e)}</>;
   const day = (head: string, below?: (r: Row) => ReactNode): Col<Row, Block> => ({ head, kind: 'date', cell: (r) => <>{date(r.e.occurred_at)}{below?.(r)}</> });
   const hours: Col<Row, Block> = { head: meterName, kind: 'num', from: TABLET, cell: marked, sum: added };
   const cost: Col<Row, Block> = { head: 'Costo', kind: 'num', cell: (r) => costOf(r.e), sum: (b) => cash(b.sum.cost) };
@@ -103,7 +95,7 @@ export function History({ m }: { m: Machine }) {
   return (
     <Section title="Historial" action={<>
       {!m.archived && <Button kind="link" icon="plus" onClick={() => app.add(m.id, sheet.type)}>Cargar</Button>}
-      <Button kind="link" icon="download" onClick={() => download(fileName(profile.org.name, machineName(m), view.now), historyCsv(view, view.byMachine.get(m.id) ?? []))}>Excel</Button></>}>
+      <AsyncButton kind="link" icon="download" run={() => downloadExcel(app, m)}>Excel</AsyncButton></>}>
       <div className="tools">
         {sheets.length > 2 && <div className="chips scroll" role="group" aria-label="Qué ver">{sheets.map((s) => <Chip key={s.kind} on={s.kind === kind} onClick={() => setChosen(s.kind)}>{s.name} <i>{number(s.n, 0)}</i></Chip>)}</div>}
         {rows.length > 8 && <label className="search"><Icon name="search" /><input type="search" placeholder="Buscar: correa, 12/2026, marzo…" aria-label="Buscar en el historial" value={q} onChange={(e) => { setQ(e.target.value); setMoved({}); }} /></label>}
@@ -123,7 +115,7 @@ export function Recent({ events }: { events: readonly LogEvent[] }) {
   const cols: Col<LogEvent>[] = [
     { head: 'Fecha', kind: 'date', w: phone ? undefined : '100px', cell: (e) => <>{date(e.occurred_at)}<small>{ago(e.occurred_at, view.now)}</small></> },
     { head: 'Máquina', w: '25%', from: TABLET, cell: (e) => { const m = of(e); return m ? machineName(m) : <span className="wn">Falta la máquina</span>; } },
-    { head: 'Qué pasó', kind: 'main', cell: (e) => { const m = of(e), flag = missing(view, e, unitOf(m) === 'km'); return <><button type="button" className="open">{e.title}</button>{phone && <small>{m ? machineName(m) : 'Falta la máquina'}</small>}{flag && <small className="wn">{flag}</small>}</>; } },
+    { head: 'Qué pasó', kind: 'main', cell: (e) => { const m = of(e), flag = missing(view, e, unitOf(m)); return <><button type="button" className="open">{e.title}</button>{phone && <small>{m ? machineName(m) : 'Falta la máquina'}</small>}{flag && <small className="wn">{flag}</small>}</>; } },
     ...(phone ? [{ head: 'Cuánto', kind: 'num' as const, cell: (e: LogEvent) => <>{costOf(e)}{e.liters != null && <span className="cash">{liters(Number(e.liters))}</span>}{mark(e)}</> }]
       : [{ head: 'Marcaba', kind: 'num' as const, w: '92px', cell: mark }, { head: 'Litros', kind: 'num' as const, w: '66px', cell: (e: LogEvent) => e.liters != null && number(Number(e.liters)) }, { head: 'Costo', kind: 'num' as const, w: '104px', cell: costOf }]),
   ];

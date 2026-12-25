@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { abrir, partes } from '../tests/unidad/excel.ts';
 import { alDia, ancho, anotar, entrar, hace, ir } from './ayuda.ts';
 import { campo } from './datos.ts';
 
-test('los números coinciden con la base, también lo que no tiene máquina, y la planilla sale completa', async ({ page }) => {
+test('los números coinciden con la base, también lo que no tiene máquina, y el Excel sale completo', async ({ page }) => {
   const c = await campo('Las Marías');
   await entrar(page, c.email);
   await anotar(page, 'Compré 5000 litros de gasoil para el tanque, 6.500.000 pesos');
@@ -33,13 +34,16 @@ test('los números coinciden con la base, también lo que no tiene máquina, y l
 
   const baja = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Excel' }).click();
-  const texto = readFileSync(await (await baja).path(), 'utf8'), filas = texto.trim().split('\r\n');
-  expect(texto.charCodeAt(0)).toBe(0xfeff);
-  expect(filas[0]).toContain('Fecha;Hora;Máquina');
+  const archivo = readFileSync(await (await baja).path()), hojas = abrir(archivo), todo = hojas.at(-1)!;
+  expect(hojas.map((h) => h.nombre)).toEqual(['Máquinas', 'John Deere 6155M', 'El Rojo', 'New Holland CR 7.90', 'Metalfor 3200', 'Cestari', 'Sin máquina', 'Mantenimiento', 'Todos los registros']);
   // Cada rotura dice cuándo se arregló, cuánto llevó y con qué.
-  const k = (x: string) => filas[0]!.split(';').indexOf(x), rota = filas.map((f) => f.split(';')).find((f) => f[k('Detalle')] === 'Se cortó la correa de la noria')!;
-  expect([rota[0], rota[k('Se arregló o se hizo')], rota[k('Días que llevó')], rota[k('Con qué')]]).toEqual([hace(260), hace(258), '2', 'Correa nueva']);
-  expect(filas).toHaveLength(data!.length + 1 + 5); // más el alta de cada máquina
+  expect(todo.filas.find((f) => f['Qué pasó'] === 'Se cortó la correa de la noria')).toMatchObject({ Fecha: hace(260), Máquina: 'New Holland CR 7.90', 'Se arregló o se hizo': hace(258), Días: 2, Detalle: 'Correa nueva' });
+  expect(todo.filas).toHaveLength(data!.length + 5); // más el alta de cada máquina
+  expect(hojas.slice(1, 7).reduce((a, h) => a + h.filas.length, 0)).toBe(todo.filas.length);
+  // Suma lo mismo que la base y que la pantalla.
+  expect(todo.totales).toMatchObject({ Litros: suma((e) => (e.type === 'comb' ? e.liters : 0)), 'Costo en pesos': pesos, 'Costo en dólares': suma((e) => (e.currency === 'USD' ? e.cost : 0)) });
+  // Y cada parte es un XML que se puede leer.
+  expect(await page.evaluate((l) => l.filter((x) => new DOMParser().parseFromString(x, 'text/xml').querySelector('parsererror')).length, [...partes(archivo).values()])).toBe(0);
 });
 
 /** Una camioneta que en el último mes anduvo mil kilómetros con 102 litros. */
@@ -64,8 +68,9 @@ test('las horas y los kilómetros no se mezclan', async ({ page }) => {
 
   const baja = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Excel' }).click();
-  const filas = readFileSync(await (await baja).path(), 'utf8').trim().split('\r\n').map((f) => f.split(';')), k = filas[0]!.indexOf('Cuentakilómetros');
-  expect(filas.filter((f) => f[k]).slice(1).map((f) => [f[2], f[k]])).toEqual([['Toyota Hilux', '85300'], ['Toyota Hilux', '85900']]);
+  const hojas = abrir(readFileSync(await (await baja).path())), hoja = (n: string) => hojas.find((h) => h.nombre === n)!;
+  expect(hoja('Toyota Hilux').filas.filter((f) => f['Marcaba (km)']).map((f) => [f.Fecha, f['Marcaba (km)'], f['Sumó (km)']])).toEqual([[hace(5), 85900, 600], [hace(20), 85300, 400]]);
+  expect([hoja('Toyota Hilux').titulos, hoja('John Deere 6155M').titulos].map((t) => t.filter((x) => x.startsWith('Marcaba')))).toEqual([['Marcaba (km)'], ['Marcaba (h)']]);
 });
 
 test('los números entran enteros en cualquier pantalla, sin nada colgado ni encimado', async ({ page }) => {

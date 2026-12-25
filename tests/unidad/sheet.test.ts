@@ -1,21 +1,15 @@
 /** Las planillas: el historial de una máquina, renglón por renglón, y la de todas las máquinas. */
 import { describe, expect, it } from 'vitest';
-import type { Data } from '../../src/data/store';
-import { fileName, historyCsv } from '../../src/lib/csv';
 import { date } from '../../src/lib/format';
 import { blocks, block, finds, fleet, fleetFinds, historyOf, inOrder, inSheet, repairs, sorted, type SheetKind } from '../../src/lib/sheet';
 import type { Entry, LogEvent, Machine, Task } from '../../src/lib/types';
-import { buildView, type View } from '../../src/lib/view';
-import { evento, maquina, plan } from './hechos';
+import type { View } from '../../src/lib/view';
+import { evento, maquina, plan, vista } from './hechos';
 
 const ahora = new Date(2026, 11, 24, 10, 0);
 const puma = maquina({ brand: 'Case IH', model: 'Puma 185', nickname: 'El Rojo', base_hours: 1000, created_at: '2026-01-10T12:00:00.000Z' });
 const jd = maquina({ base_hours: 4800, created_at: '2026-01-05T12:00:00.000Z' }), tolva = maquina({ category: 'Tolva', brand: 'Cestari', model: '', base_hours: 0, created_at: '2026-01-20T12:00:00.000Z' });
-function mundo(events: LogEvent[], x: { machines?: Machine[]; tasks?: Task[]; entries?: Entry[] } = {}): View {
-  const idx = <T extends { id: string }>(l: T[] = []) => new Map(l.map((r) => [r.id, r]));
-  const d: Data = { machines: idx(x.machines ?? [puma, jd, tolva]), tasks: idx(x.tasks), entries: idx(x.entries), events: idx(events), outbox: [], synced: 'x' };
-  return buildView(d, ahora);
-}
+const mundo = (events: LogEvent[], x: { machines?: Machine[]; tasks?: Task[]; entries?: Entry[] } = {}): View => vista(ahora, events, x.machines ?? [puma, jd, tolva], x);
 
 describe('el historial de una máquina', () => {
   const rota = evento(puma, '2026-11-14', { type: 'falla', title: 'Se rompió la correa', severity: 2, cost: 0 }), cambio = evento(puma, '2026-11-16', { type: 'mant', title: 'Correa nueva', resolves_id: rota.id, cost: 35_000, currency: 'ARS' });
@@ -117,24 +111,5 @@ describe('todas las máquinas', () => {
   it('se encuentra por apodo, marca, modelo, tipo o interno', () => {
     const busca = (q: string) => filas.filter((r) => fleetFinds(r, q)).map((r) => r.m.id);
     expect([busca('rojo'), busca('PUMA'), busca('tolva'), busca('tractor'), busca('nada')]).toEqual([[puma.id], [puma.id], [tolva.id], [jd.id, puma.id], []]);
-  });
-});
-
-describe('para Excel', () => {
-  const rota = evento(puma, '2026-11-14', { type: 'falla', title: 'Se rompió la correa', severity: 2 }), service = plan(puma, { title: 'Service 250 h' });
-  const cambio = evento(puma, '2026-11-16', { type: 'mant', title: 'Correa nueva', resolves_id: rota.id, task_id: service.id, cost: 35_000.5, currency: 'ARS' });
-  const v = mundo([rota, cambio], { tasks: [service] }), [titulos, ...filas] = historyCsv(v).replace('\uFEFF', '').trim().split('\r\n').map((l) => l.split(';'));
-  const ver = (f: string[]) => Object.fromEntries(['Fecha', 'Máquina', 'Tipo', 'Detalle', 'Costo', 'Se arregló o se hizo', 'Días que llevó', 'Con qué', 'Cumple', 'Arregla'].map((k) => [k, f[titulos!.indexOf(k)]]));
-  it('la fecha completa, cuándo se arregló, los días que llevó y con qué', () => {
-    expect(filas.map(ver)).toEqual([
-      { Fecha: '14/11/2026', Máquina: 'El Rojo', Tipo: 'Falla', Detalle: 'Se rompió la correa', Costo: '', 'Se arregló o se hizo': '16/11/2026', 'Días que llevó': '2', 'Con qué': 'Correa nueva', Cumple: '', Arregla: '' },
-      { Fecha: '16/11/2026', Máquina: 'El Rojo', Tipo: 'Mantenimiento', Detalle: 'Correa nueva', Costo: '35000,5', 'Se arregló o se hizo': '', 'Días que llevó': '', 'Con qué': '', Cumple: 'Service 250 h', Arregla: 'Se rompió la correa' },
-    ]);
-    for (const f of filas) expect(f).toHaveLength(titulos!.length);
-  });
-  it('bajando solo algunos renglones, igual se sabe con qué se arregló', () => expect(historyCsv(v, [rota])).toContain('16/11/2026;2;Correa nueva'));
-  it('el archivo dice de qué campo es, de qué máquina y de qué día', () => {
-    expect(fileName('La Esperanza', 'El Rojo', ahora)).toBe('mechagro-la-esperanza-el-rojo-24-12-2026.csv');
-    expect(fileName('Don Ñato & Hijos', '', ahora)).toBe('mechagro-don-nato-hijos-24-12-2026.csv');
   });
 });

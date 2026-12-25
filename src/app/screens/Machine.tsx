@@ -6,13 +6,13 @@ import { addDays, consumption, dateKey, totals, type TaskStatus } from '../../li
 import { ago, date, liters, machineDetail, machineName, meter, money, number } from '../../lib/format';
 import { hoursBefore, tap } from '../../lib/log';
 import { METER, unitOf } from '../../lib/meter';
-import { fleet } from '../../lib/sheet';
+import { STATE, fleet } from '../../lib/sheet';
 import { WITHOUT_METER, type Machine, type Task } from '../../lib/types';
 import { useApp } from '../context';
 import { History } from '../parts/history';
 import { Icon } from '../parts/icons';
 import { Badge, Button, Chip, DateInput, Empty, Facts, Field, NumberInput, Section, Sheet, WhenField, useOnce } from '../parts/kit';
-import { MachineTile, STATE } from '../parts/machine';
+import { MachineTile } from '../parts/machine';
 import { TABLET, WIDE, useRoom } from '../room';
 import { go } from '../router';
 import { MachineFields } from './Machines';

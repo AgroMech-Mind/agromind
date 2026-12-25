@@ -1,7 +1,6 @@
-/** Una camioneta se mide en kilómetros: se carga, se dicta, vence, suma y se baja a la planilla en kilómetros. */
+/** Una camioneta se mide en kilómetros: se carga, se dicta, vence, suma y se baja a Excel en kilómetros. */
 import { describe, expect, it } from 'vitest';
 import type { Change, Data } from '../../src/data/store';
-import { historyCsv } from '../../src/lib/csv';
 import { consumption, plausibleReading, taskStatus, totals } from '../../src/lib/derive';
 import { readMachine } from '../../src/lib/fleet';
 import { amountsOf, dueText, meter, unitIn } from '../../src/lib/format';
@@ -11,7 +10,9 @@ import { typeLabel, unitOf } from '../../src/lib/meter';
 import { candidatesFor, readPhrase, tellsMore, type ReaderMachine } from '../../src/lib/reader';
 import { CATEGORIES, type LogEvent, type Machine, type Task } from '../../src/lib/types';
 import { buildView, type View } from '../../src/lib/view';
+import { workbook } from '../../src/lib/workbook';
 import { enKm } from '../../supabase/functions/interpretar/lectura.ts';
+import { abrir } from './excel';
 import { evento, maquina, plan } from './hechos';
 
 const liso = (s: string) => s.replace(/\u00a0/g, ' ');
@@ -238,19 +239,14 @@ describe('las cuentas', () => {
   });
 });
 
-describe('la planilla', () => {
-  const filas = (events: LogEvent[]) => historyCsv(mundo({ events })).replace('\uFEFF', '').trim().split('\r\n').map((l) => l.split(';'));
+describe('el Excel', () => {
+  const abierto = async (events: LogEvent[]) => { const l = abrir(await workbook(mundo({ events }), 'La Paz')); return l.find((h) => h.nombre === 'Todos los registros')!; };
   const tractor = evento(jd, '2026-12-04', { type: 'horas', title: 'El 6155', reading: 4820 }), viaje = evento(hilux, '2026-12-05', { type: 'horas', title: 'Fuimos a Rosario', worked: 640 }), carga = evento(hilux, '2026-12-06', { type: 'comb', title: 'Carga de combustible', reading: 85_900, liters: 50 });
-  it('las horas y los kilómetros van en columnas aparte', () => {
-    const [titulos, ...resto] = filas([tractor, viaje, carga]), ver = (f: string[]) => Object.fromEntries(['Tipo', 'Horómetro', 'Horas trabajadas', 'Cuentakilómetros', 'Km recorridos', 'Litros'].map((k) => [k, f[titulos!.indexOf(k)]]));
-    expect(resto.map(ver)).toEqual([
-      { Tipo: 'Horas', Horómetro: '4820', 'Horas trabajadas': '', Cuentakilómetros: '', 'Km recorridos': '', Litros: '' },
-      { Tipo: 'Kilómetros', Horómetro: '', 'Horas trabajadas': '', Cuentakilómetros: '', 'Km recorridos': '640', Litros: '' },
-      { Tipo: 'Combustible', Horómetro: '', 'Horas trabajadas': '', Cuentakilómetros: '85900', 'Km recorridos': '', Litros: '50' },
-    ]);
-    for (const f of resto) expect(f).toHaveLength(titulos!.length);
+  it('las horas y los kilómetros van en columnas aparte', async () => {
+    const { filas } = await abierto([tractor, viaje, carga]), ver = ['Tipo', 'Marcaba (h)', 'Sumó (h)', 'Marcaba (km)', 'Sumó (km)', 'Litros'];
+    expect(filas.map((f) => ver.map((k) => f[k]))).toEqual([['Combustible', undefined, undefined, 85_900, 360, 50], ['Kilómetros', undefined, undefined, undefined, 640, undefined], ['Horas', 4820, 20, undefined, undefined, undefined]]);
   });
-  it('sin camionetas, la planilla es la de siempre', () => expect(filas([tractor])[0]).not.toContain('Cuentakilómetros'));
+  it('sin camionetas no hay nada en kilómetros', async () => expect((await abierto([tractor])).titulos.join()).not.toContain('km'));
 });
 
 it('los botones son los de una camioneta', () => {

@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { abrir } from '../tests/unidad/excel.ts';
 import { alDia, anotar, entrar, FOTO, hace, inicio, instalada, ir, renglon } from './ayuda.ts';
 import { campo } from './datos.ts';
 
@@ -26,6 +28,10 @@ test('sin señal abre, anota con foto y no pierde nada; cuando vuelve la señal,
   await expect(renglon(page, 'Fallas sin arreglar', 'No arranca')).toContainText(new RegExp(`${hace(0)}hoy.*El Rojo.*1 foto`));
   await ir(page, 'Máquinas');
   await expect(renglon(page, /^Máquinas al/, 'El Rojo')).toContainText(`Falla críticaNo arrancadesde ${hace(0)}`);
+  // El Excel se arma en el teléfono, así que también se baja, con lo recién anotado.
+  const baja = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Excel' }).click();
+  expect(abrir(readFileSync(await (await baja).path())).find((h) => h.nombre === 'El Rojo')!.filas[0]).toMatchObject({ Fecha: hace(0), 'Qué pasó': 'No arranca', 'Se arregló o se hizo': 'Sin arreglar' });
   expect((await c.db.from('events').select('id').neq('type', 'registro')).data).toHaveLength(0);
 
   await context.setOffline(false);

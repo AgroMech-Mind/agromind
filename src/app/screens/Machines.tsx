@@ -5,14 +5,15 @@ import type { MachineState } from '../../lib/derive';
 import { BRAND_NAMES, readFleet, type NewMachine } from '../../lib/fleet';
 import { date, dueCell, dueText, internal, machineDetail, machineName, meter, plural } from '../../lib/format';
 import { METER, unitOf } from '../../lib/meter';
-import { fleet, fleetFinds, sorted, type FleetRow, type FleetSort } from '../../lib/sheet';
+import { STATE, fleet, fleetFinds, sorted, type FleetRow, type FleetSort } from '../../lib/sheet';
 import { CATEGORIES, type Machine } from '../../lib/types';
 import { useApp } from '../context';
+import { downloadExcel } from '../excel';
 import { Grid, all, type Col } from '../parts/grid';
 import { cash } from '../parts/history';
 import { Icon } from '../parts/icons';
-import { Button, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
-import { MachineIcon, STATE } from '../parts/machine';
+import { AsyncButton, Button, Empty, Field, NumberInput, Section, Sheet, useOnce } from '../parts/kit';
+import { MachineIcon } from '../parts/machine';
 import { NARROW, PHONE, SIDE, TABLET, WIDE, useRoom } from '../room';
 import { go, swap, useRoute } from '../router';
 
@@ -28,11 +29,12 @@ const STATES = ['critica', 'revisar', 'operativa'] as const;
 
 /** Toda la maquinaria y cómo está hoy: un renglón por máquina, y al tocarlo se abre su hoja. */
 export function MachinesScreen() {
-  const { view } = useApp(), route = useRoute(), side = useRoom() >= SIDE, add = () => swap('maquinas?agregar=1');
+  const app = useApp(), { view } = app, route = useRoute(), side = useRoom() >= SIDE, add = () => swap('maquinas?agregar=1');
   const [q, setQ] = useState(''), [old, setOld] = useState(false), [chosen, setOnly] = useState<MachineState | null>(null), [by, setBy] = useState<FleetSort>('estado');
   const rows = useMemo(() => fleet(view), [view]), retired = useMemo(() => fleet(view, view.archived), [view]);
   const count = (s: MachineState) => rows.filter((r) => r.state === s).length, only = chosen && count(chosen) ? chosen : null;
   const list = sorted(rows.filter((r) => (!only || r.state === only) && (!q.trim() || fleetFinds(r, q))), by), adding = route.query.has('agregar');
+  const acts = <div className="acts"><Button kind="soft" icon="plus" onClick={add}>Agregar máquina</Button><AsyncButton kind="soft" icon="download" run={() => downloadExcel(app)}>Excel</AsyncButton></div>;
   return (
     <>
       {/* En el teléfono la solapa «Todas» ya hace de título: ese lugar es para las máquinas. */}
@@ -41,13 +43,13 @@ export function MachinesScreen() {
           {STATES.map((s) => { const [tone, one, many] = STATE[s], n = count(s); return (
             <button key={s} type="button" className={n ? tone : 'none'} aria-pressed={only === s} disabled={!n} onClick={() => setOnly(only === s ? null : s)}><b>{n}</b><span>{n === 1 ? one : many}</span></button>); })}
         </div>}
-        {side && rows.length > 0 && <Button kind="soft" icon="plus" onClick={add}>Agregar máquina</Button>}
+        {side && rows.length > 0 && acts}
       </header>
       {!rows.length && <Empty icon="tractor" title="Todavía no cargaste máquinas"><p>Podés escribirlas todas juntas, una por renglón.</p><Button icon="plus" onClick={add}>Agregar máquinas</Button></Empty>}
       {rows.length > 0 && <>
         {rows.length > 8 && <label className="search"><Icon name="search" /><input type="search" placeholder="Buscar" aria-label="Buscar una máquina" value={q} onChange={(e) => setQ(e.target.value)} /></label>}
         {list.length > 0 ? <FleetTable rows={list} label={`Máquinas al ${date(view.now)}`} by={by} onSort={setBy} /> : <p className="mu">No hay ninguna que diga «{q}».</p>}
-        {!side && <Button kind="soft" icon="plus" className="wide" onClick={add}>Agregar máquina</Button>}
+        {!side && acts}
       </>}
       {retired.length > 0 && <Section title="Archivadas" count={retired.length} action={<Button kind="link" onClick={() => setOld(!old)}>{old ? 'Ocultar' : 'Ver'}</Button>}>{old && <FleetTable rows={retired} label="Máquinas archivadas" archived />}</Section>}
       {adding && <AddSheet onClose={() => swap('maquinas')} />}

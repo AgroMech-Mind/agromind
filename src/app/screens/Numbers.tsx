@@ -1,16 +1,16 @@
 /** Números: cuánto se gasta, en qué máquina y cuánto rinde cada litro. */
 import { useMemo, useState } from 'react';
-import { download, fileName, historyCsv } from '../../lib/csv';
 import { consumption, dateKey, spent, sums, totals, type MachineTotals, type Sums } from '../../lib/derive';
 import { date, liters, machineName, meter, money, number, plural } from '../../lib/format';
 import { METER, type Unit } from '../../lib/meter';
 import type { Currency } from '../../lib/types';
 import { useApp } from '../context';
+import { downloadExcel } from '../excel';
 import { Bars, Columns, type Mark } from '../parts/charts';
 import { useCurrency } from '../parts/editor';
 import { Grid, all, type Col } from '../parts/grid';
 import { Icon } from '../parts/icons';
-import { Button, Chip, Empty, Facts, Section } from '../parts/kit';
+import { AsyncButton, Button, Chip, Empty, Facts, Section } from '../parts/kit';
 import { MachineIcon } from '../parts/machine';
 import { TABLET, useRoom } from '../room';
 import { go } from '../router';
@@ -26,7 +26,7 @@ const compact = (n: number): string => (n >= 1e6 ? `${number(n / 1e6)} M` : n >=
 const perUnit = (n: number, c: Currency): string => money(n < 100 ? Math.round(n * 100) / 100 : Math.round(n), c);
 
 export function NumbersScreen() {
-  const { view, profile } = useApp(), usual = useCurrency();
+  const app = useApp(), { view } = app, usual = useCurrency();
   const [period, setPeriod] = useState(2), [chosen, setCurrency] = useState<Currency | null>(null);
   const days = PERIODS[period]![1], machines = [...view.machines, ...view.archived];
   // Otro teléfono puede tener el reloj un poco adelantado.
@@ -62,7 +62,7 @@ export function NumbersScreen() {
   const use: [string, ...string[]] = h && km ? ['Horas y km', meter(h, 'h'), meter(km, 'km')] : km ? [METER.km.worked, meter(km, 'km')] : [METER.h.worked, meter(h, 'h')];
   return (
     <>
-      <header className="head"><h1>Números</h1><Button kind="soft" icon="download" onClick={() => download(fileName(profile.org.name, '', view.now), historyCsv(view))}>Excel</Button></header>
+      <header className="head"><h1>Números</h1><AsyncButton kind="soft" icon="download" run={() => downloadExcel(app)}>Excel</AsyncButton></header>
       <div className="seg wide" role="group" aria-label="Período">{PERIODS.map(([name], i) => <Chip key={name} on={i === period} onClick={() => setPeriod(i)}>{name}</Chip>)}</div>
       <section className="card hero total night">
         <h2>Gastado en {days ? name : 'total'} <small>del {date(new Date(days ? from : from + 1))} al {date(view.now)}</small></h2>

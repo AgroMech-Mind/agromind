@@ -3,6 +3,7 @@ import { addDays, dateKey } from '../../lib/derive';
 import { amountsOf, date } from '../../lib/format';
 import { parseNumber } from '../../lib/text';
 import { typeLabel, type Unit } from '../../lib/meter';
+import { typeTone } from '../../lib/sheet';
 import { SEVERITY, type EventType, type LogEvent } from '../../lib/types';
 import { Icon, type IconName } from './icons';
 
@@ -103,8 +104,6 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
 }
 
 const TYPE_ICON: Record<EventType, IconName> = { falla: 'alert', mant: 'wrench', comb: 'fuel', horas: 'clock', nota: 'note', pend: 'flag', registro: 'plus', orden: 'list', diag: 'search', rep: 'wrench' };
-export const severityTone = (s: number | null): string => ((s ?? 0) >= 2 ? 'er' : s === 1 ? 'wn' : 'mu');
-export const typeTone = (e: Pick<LogEvent, 'type' | 'severity'>): string => (e.type === 'falla' ? severityTone(e.severity) : e.type === 'mant' || e.type === 'rep' ? 'ok' : e.type === 'pend' ? 'wn' : 'mu');
 
 export const TypeIcon = ({ e }: { e: Pick<LogEvent, 'type' | 'severity'> }) => <span className={`ti ${typeTone(e)}`}><Icon name={TYPE_ICON[e.type]} /></span>;
 export const typeText = (e: Pick<LogEvent, 'type' | 'severity'>, u: Unit): string =>

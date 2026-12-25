@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { abrir } from '../tests/unidad/excel.ts';
 import { alDia, elegir, entrar, guardadoEl, hace, hoja, mirar, renglon } from './ayuda.ts';
 import { campo } from './datos.ts';
 
@@ -114,15 +115,17 @@ test('la fecha de algo ya anotado se corrige, y la planilla lo pone en su lugar'
   await expect.poll(async () => guardadoEl((await c.db.from('events').select('occurred_at').eq('title', 'Levanta temperatura').single()).data!.occurred_at)).toBe(hace(4));
 });
 
-test('la planilla de una máquina se baja con su nombre y su fecha, y con cada arreglo al lado de su rotura', async ({ page }) => {
+test('el Excel de una máquina se baja con su nombre y su fecha, y con cada arreglo al lado de su rotura', async ({ page }) => {
   const c = await campo('Las Marías');
   await entrar(page, c.email);
   await hoja(page, 'El Rojo').click();
   const baja = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Excel' }).click();
-  const archivo = await baja, filas = readFileSync(await archivo.path(), 'utf8').trim().split('\r\n').map((f) => f.split(';'));
-  expect(archivo.suggestedFilename()).toBe(`mechagro-las-marias-el-rojo-${hace(0).replaceAll('/', '-')}.csv`);
-  const k = (x: string) => filas[0]!.indexOf(x), rota = filas.find((f) => f[k('Detalle')] === 'Pinchó una rueda')!;
-  expect(new Set(filas.slice(1).map((f) => f[k('Máquina')]))).toEqual(new Set(['El Rojo']));
-  expect([rota[0], rota[k('Se arregló o se hizo')], rota[k('Días que llevó')], rota[k('Con qué')]]).toEqual([hace(40), hace(38), '2', 'Emparche']);
+  const archivo = await baja, hojas = abrir(readFileSync(await archivo.path())), { filas, celdas } = hojas[0]!;
+  expect(archivo.suggestedFilename()).toBe(`mechagro-las-marias-el-rojo-${hace(0).replaceAll('/', '-')}.xlsx`);
+  expect(hojas.map((h) => h.nombre)).toEqual(['El Rojo', 'Mantenimiento']);
+  expect(celdas[0]![0]!.v).toBe('El Rojo');
+  expect(filas.find((f) => f['Qué pasó'] === 'Pinchó una rueda')).toMatchObject({ Fecha: hace(40), Tipo: 'Falla', 'Se arregló o se hizo': hace(38), Días: 2, Detalle: 'Emparche' });
+  // Tiene los mismos registros que la planilla de la pantalla.
+  await expect(page.getByRole('row', { name: new RegExp(`^${filas.length} registros`) })).toBeVisible();
 });

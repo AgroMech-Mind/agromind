@@ -3,12 +3,13 @@ import { ago, date, machineName, meter, number, unitIn } from '../../lib/format'
 import { correct, hoursBefore, suggestions, voidEntry } from '../../lib/log';
 import { typeLabel } from '../../lib/meter';
 import { candidatesFor, tellsMore } from '../../lib/reader';
+import { typeTone } from '../../lib/sheet';
 import type { LogEvent, LogType } from '../../lib/types';
 import { useApp } from '../context';
 import { usePhoto } from '../photos';
 import { sendIssue } from '../share';
 import { Icon } from './icons';
-import { Amounts, Badge, Button, Chip, TypeIcon, typeText, typeTone } from './kit';
+import { Amounts, Badge, Button, Chip, TypeIcon, typeText } from './kit';
 import { MachineChip } from './machine';
 
 export const LOG_TYPES: LogType[] = ['falla', 'mant', 'comb', 'horas', 'pend', 'nota'];

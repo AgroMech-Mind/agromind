@@ -15,19 +15,20 @@ Por ahora es para quien tiene o administra las máquinas. El módulo de talleres
 |---|---|
 | `src/index.html`, `src/site/` | La página pública. Su demostración usa el mismo lector de frases que la app |
 | `src/app/` | La app (React). Funciona como app instalada, con y sin señal |
-| `src/lib/` | Las reglas, sin pantallas ni red: leer una frase, calcular horas, vencimientos y costos |
+| `src/lib/` | Las reglas, sin pantallas ni red: leer una frase, calcular horas, vencimientos y costos, y armar el Excel |
 | `src/data/` | Lo guardado en el teléfono y la sincronización con Supabase |
 | `supabase/migrations/` | La base de datos: tablas, permisos y funciones |
 | `supabase/functions/interpretar/` | Lee con Claude las frases dudosas y las fotos |
 | `tests/`, `e2e/` | Pruebas de las reglas, de la base y de la app en un navegador real |
 
-Cinco ideas que conviene respetar:
+Seis ideas que conviene respetar:
 
 1. **Todo es un evento.** Cada cosa que pasa es una fila en `events` y nunca se borra, se anula. Las horas, los vencimientos y los gastos se calculan a partir de ahí, así corregir o deshacer deja siempre las cuentas bien.
 2. **Primero se guarda, después se sube.** La app escribe en el teléfono y sincroniza cuando puede. Los identificadores los pone el teléfono, por eso reenviar no duplica.
 3. **La IA completa, no decide.** Lo claro lo resuelve el lector de `src/lib/reader.ts` en el teléfono, sin costo. Si el dictado escribe mal una marca («Pawn» por Pauny), `src/lib/hearing.ts` la reconoce por cómo suena, solo entre las máquinas del campo. Solo lo dudoso y las fotos van a Claude, y lo que corrige una persona vale más.
 4. **Cada máquina, en su unidad.** Casi todas van en horas; una camioneta, en kilómetros. En la base son las mismas columnas (`hours`, `reading`, `worked`…) y la unidad sale del tipo de máquina: todo lo que cambia entre una y otra está en `src/lib/meter.ts`. La función de IA tiene su propia lista en `lectura.ts`, y `npm test` controla que coincidan.
 5. **Todo lleva su fecha, en día, mes y año.** `occurred_at` es cuándo pasó y `created_at` cuándo se anotó: las pantallas y los cálculos usan el primero. `src/lib/dates.ts` entiende las fechas dichas («ayer», «el 12/11») y `date()`, en `src/lib/format.ts`, las escribe. El día es el del teléfono de quien anota.
+6. **El Excel dice lo mismo que la app.** Se arma en el teléfono, también sin señal: `src/lib/workbook.ts` decide qué lleva cada hoja con las mismas cuentas que las pantallas (`src/lib/sheet.ts`), y `src/lib/xlsx.ts` escribe el archivo sin bibliotecas. Los totales son cuentas de Excel, así cambian al filtrar, y van con su resultado para el programa que no las haga.
 
 ## Logo y colores
 

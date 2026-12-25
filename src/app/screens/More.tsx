@@ -1,9 +1,9 @@
 /** Más: el campo, la app en el teléfono y lo que quedó sin enviar. */
 import { useState } from 'react';
 import type { Op } from '../../data/store';
-import { download, fileName, historyCsv } from '../../lib/csv';
 import { machineName, plural } from '../../lib/format';
 import { useApp } from '../context';
+import { downloadExcel } from '../excel';
 import { useInstall } from '../install';
 import { Icon } from '../parts/icons';
 import { AsyncButton, Button, Chip, Field, Section, Sheet } from '../parts/kit';
@@ -25,7 +25,7 @@ export function MoreScreen() {
       <Section title="Tu campo">
         <div className="card menu">
           <button type="button" onClick={() => setSheet('nombre')}><Icon name="edit" /><span><b>{profile.org.name}</b><small>{plural(view.machines.length, 'máquina')} · Tocá para cambiar el nombre</small></span></button>
-          <button type="button" onClick={() => download(fileName(profile.org.name, '', view.now), historyCsv(view))}><Icon name="download" /><span><b>Bajar todo el historial</b><small>Una planilla para Excel o para tu contador</small></span></button>
+          <button type="button" onClick={() => void downloadExcel(app)}><Icon name="download" /><span><b>Bajar todo a Excel</b><small>Una hoja por máquina, y una con todo junto para tu contador</small></span></button>
         </div>
       </Section>
       <Section title="Más rápido todavía">

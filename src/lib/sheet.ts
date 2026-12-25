@@ -1,10 +1,10 @@
 /**
  * Las planillas: qué va en cada renglón de la hoja de una máquina, y en la de todas.
- * Son cuentas, sin pantalla: cómo se ven está en app/parts/grid.tsx.
+ * Son cuentas, sin pantalla: cómo se ven está en app/parts/grid.tsx, y cómo se bajan a Excel, en workbook.ts.
  */
 import { addDays, byNewest, dateKey, spent, sums, type MachineState, type Sums, type TaskStatus } from './derive';
 import { date, daysBetween, machineDetail, machineName, monthName } from './format';
-import { typeLabel, unitOf } from './meter';
+import { METER, typeLabel, unitOf, type Unit } from './meter';
 import { plain } from './text';
 import type { Currency, EventType, LogEvent, Machine } from './types';
 import type { View } from './view';
@@ -30,6 +30,19 @@ export interface Row {
   cost: Record<Currency, number>;
 }
 
+/** El color de cada cosa: bien, pronto, vencido, falla, o nada que mirar. Son los de base.css. */
+export type Tone = 'ok' | 'wn' | 'av' | 'er' | 'mu';
+export const severityTone = (s: number | null): Tone => ((s ?? 0) >= 2 ? 'er' : s === 1 ? 'wn' : 'mu');
+export const typeTone = (e: Pick<LogEvent, 'type' | 'severity'>): Tone => (e.type === 'falla' ? severityTone(e.severity) : e.type === 'mant' || e.type === 'rep' ? 'ok' : e.type === 'pend' ? 'wn' : 'mu');
+/** Cómo está una máquina: su color, cómo se dice y cómo se dice de varias. */
+export const STATE = { critica: ['er', 'Falla crítica', 'Con falla crítica'], revisar: ['wn', 'Para revisar', 'Para revisar'], operativa: ['ok', 'Operativa', 'Operativas'] } as const satisfies Record<MachineState, readonly [Tone, string, string]>;
+
+export const titleOf = (e: LogEvent, u: Unit): string => (e.type === 'horas' && e.title === METER[u].worked && e.reading != null ? METER[u].reading : e.title);
+export const photosOf = (v: View, e: LogEvent): number => (e.entry_id ? v.data.entries.get(e.entry_id)?.photos.length ?? 0 : 0);
+/** Lo que falta decir de un registro para que la planilla esté completa. */
+export const missing = (v: View, e: LogEvent, u: Unit): string | null =>
+  e.doubt || !e.machine_id || v.unclear.has(e.id) ? 'Falta completar' : e.reading_ok ? null : `Revisar ${u === 'km' ? 'los kilómetros' : 'las horas'}`;
+
 const EVER = { from: -Infinity, to: Infinity };
 const none = (): Record<Currency, number> => ({ USD: 0, ARS: 0 });
 const round = (n: number): number => Math.round(n * 100) / 100;
@@ -41,21 +54,21 @@ export function repairs(events: readonly LogEvent[]): Map<string, LogEvent> {
   return out;
 }
 
-/** El historial de una máquina, de lo más nuevo a lo más viejo, con lo que cada renglón necesita del resto. */
-export function historyOf(v: View, m: Machine): Row[] {
-  const own = v.byMachine.get(m.id) ?? [], closed = repairs(own), born = Date.parse(m.created_at), base = Number(m.base_hours);
+/** El historial de una máquina, de lo más nuevo a lo más viejo, con lo que cada renglón necesita del resto. Sin máquina, lo que todavía no se sabe de cuál es. */
+export function historyOf(v: View, m: Machine | null): Row[] {
+  const own = m ? v.byMachine.get(m.id) ?? [] : v.events.filter((e) => !e.machine_id), closed = repairs(own), born = m ? Date.parse(m.created_at) : Infinity, base = Number(m?.base_hours ?? 0);
   // Se recorre de lo más viejo a lo más nuevo, llevando lo que iba marcando.
   let at: number | null = null, started = false;
   const rows = [...own].reverse().map((e): Row => {
     if (!started && Date.parse(e.occurred_at) >= born) { started = true; if (base > 0) at = base; }
-    const before: number | null = at, reading = e.reading != null && e.reading_ok ? Number(e.reading) : null;
+    const before: number | null = m ? at : null, reading = e.reading != null && e.reading_ok ? Number(e.reading) : null;
     if (reading != null) at = reading; else if (e.worked != null && e.reading == null) at = at == null ? null : round(at + Number(e.worked));
     const by = closed.get(e.id) ?? null, of = e.resolves_id ? v.data.events.get(e.resolves_id) ?? null : null, cost = none();
     cost[e.currency] += spent(e);
     if (by && e.type === 'falla') cost[by.currency] = round(cost[by.currency] + spent(by));
     return {
       e, by, of, cost, days: e.type === 'falla' || e.type === 'pend' ? Math.max(0, daysBetween(e.occurred_at, by?.occurred_at ?? v.now)) : null,
-      at: reading ?? (e.worked != null ? at : null), grew: reading != null ? (before == null ? null : round(reading - before)) : e.worked != null ? Number(e.worked) : null,
+      at: reading ?? (m && e.worked != null ? at : null), grew: reading != null ? (before == null ? null : round(reading - before)) : e.worked != null ? Number(e.worked) : null,
     };
   });
   return rows.reverse();
